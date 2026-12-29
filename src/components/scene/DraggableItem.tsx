@@ -1,0 +1,466 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { type ThreeEvent, useFrame, useThree } from '@react-three/fiber';
+import * as THREE from 'three';
+import { AssetLoader } from '../../engine/AssetLoader';
+import {
+  computeHoverSlot,
+  computePackedSlot,
+  isInsideDropZone,
+} from '../../engine/packingLayout';
+import { soundEngine } from '../../engine/soundEngine';
+import { ProceduralItemMesh } from './ProceduralItems';
+import type { ProjectedLabelHandle } from './labelBridge';
+import type { PackingItem, SuitcasePhase } from '../../types';
+
+interface DraggableItemProps {
+  item: PackingItem;
+  unpackedIndex: number;
+  totalUnpacked: number;
+  sizeScale: [number, number, number];
+  isPortrait: boolean;
+  phase: SuitcasePhase;
+  isAnyDragging: boolean;
+  labelBridgeRef: React.MutableRefObject<ProjectedLabelHandle | null>;
+  onDragStart: (itemId: number) => void;
+  onDragZoneChange: (inZone: boolean) => void;
+  onDragEnd: (itemId: number, droppedInside: boolean) => void;
+  onToggleUnpack: (itemId: number) => void;
+}
+
+const DRAG_PLANE = new THREE.Plane(new THREE.Vector3(0, 1, 0), -0.96);
+const _raycaster = new THREE.Raycaster();
+const _ndc = new THREE.Vector2();
+const _planeHit = new THREE.Vector3();
+const _targetPos = new THREE.Vector3();
+const _targetScale = new THREE.Vector3();
+const _projVec = new THREE.Vector3();
+
+/**
+ * Tactile 3D packing item with multi-touch pointerId isolation,
+ * frame-rate-independent grab-offset easing, grounded per-category flatlay slots,
+ * dynamic shadow casting (only when dragged or packed), and depth-sorted projected pills.
+ */
+export function DraggableItem({
+  item,
+  unpackedIndex,
+  totalUnpacked,
+  sizeScale,
+  isPortrait,
+  phase,
+  isAnyDragging,
+  labelBridgeRef,
+  onDragStart,
+  onDragZoneChange,
+  onDragEnd,
+  onToggleUnpack,
+}: DraggableItemProps) {
+  const { camera, gl, size } = useThree();
+  const groupRef = useRef<THREE.Group>(null);
+  const [hovered, setHovered] = useState(false);
+  const [dragging, setDragging] = useState(false);
+
+  const hoveredRef = useRef(false);
+  const draggingRef = useRef(false);
+  const activePointerIdRef = useRef<number | null>(null);
+  const inZoneRef = useRef(false);
+  const rawPlaneHitRef = useRef(new THREE.Vector3());
+  const grabOffsetRef = useRef(new THREE.Vector3());
+  const initializedRef = useRef(false);
+
+  const prevPackedRef = useRef(item.packed);
+  const settleArcRef = useRef(0);
+
+  const hoverSlot = useMemo(
+    () => computeHoverSlot(unpackedIndex, totalUnpacked, isPortrait),
+    [unpackedIndex, totalUnpacked, isPortrait],
+  );
+
+  const packedSlot = useMemo(
+    () => computePackedSlot(item.slotIndex, sizeScale, item.category),
+    [item.slotIndex, sizeScale, item.category],
+  );
+
+  useEffect(() => {
+    if (!prevPackedRef.current && item.packed) {
+      settleArcRef.current = 1;
+    }
+    prevPackedRef.current = item.packed;
+  }, [item.packed]);
+
+  // Abort active drag cleanly if phase transitions away from 'open'
+  useEffect(() => {
+    if (phase !== 'open' && draggingRef.current) {
+      draggingRef.current = false;
+      activePointerIdRef.current = null;
+      inZoneRef.current = false;
+      setDragging(false);
+      onDragZoneChange(false);
+      onDragEnd(item.id, false);
+    }
+  }, [phase, item.id, onDragZoneChange, onDragEnd]);
+
+  // Hide projected label cleanly on unmount
+  useEffect(() => {
+    const id = item.id;
+    const bridge = labelBridgeRef;
+    return () => {
+      bridge.current?.update(id, -9999, -9999, 1, false, 'idle', '');
+    };
+  }, [item.id, labelBridgeRef]);
+
+  const raycastClientToPlane = useCallback(
+    (clientX: number, clientY: number, out: THREE.Vector3): boolean => {
+      const rect = gl.domElement.getBoundingClientRect();
+      if (rect.width === 0 || rect.height === 0) return false;
+      _ndc.x = ((clientX - rect.left) / rect.width) * 2 - 1;
+      _ndc.y = -((clientY - rect.top) / rect.height) * 2 + 1;
+      _raycaster.setFromCamera(_ndc, camera);
+      return _raycaster.ray.intersectPlane(DRAG_PLANE, out) !== null;
+    },
+    [camera, gl.domElement],
+  );
+
+  const handlePointerDown = useCallback(
+    (e: ThreeEvent<PointerEvent>) => {
+      if (phase !== 'open') return;
+      e.stopPropagation();
+
+      if (item.packed) {
+        soundEngine.playReturnBounce();
+        onToggleUnpack(item.id);
+        return;
+      }
+
+      if (!groupRef.current) return;
+
+      if (raycastClientToPlane(e.clientX, e.clientY, _planeHit)) {
+        rawPlaneHitRef.current.copy(_planeHit);
+        grabOffsetRef.current.set(
+          groupRef.current.position.x - _planeHit.x,
+          0,
+          groupRef.current.position.z - _planeHit.z,
+        );
+      } else {
+        rawPlaneHitRef.current.copy(groupRef.current.position);
+        grabOffsetRef.current.set(0, 0, 0);
+      }
+
+      activePointerIdRef.current = e.pointerId;
+      draggingRef.current = true;
+      setDragging(true);
+      onDragStart(item.id);
+      soundEngine.playPickup();
+
+      const initiallyInZone = isInsideDropZone(
+        groupRef.current.position.x,
+        groupRef.current.position.z,
+        sizeScale,
+        0.22,
+      );
+      inZoneRef.current = initiallyInZone;
+      onDragZoneChange(initiallyInZone);
+
+      try {
+        gl.domElement.setPointerCapture(e.pointerId);
+      } catch {
+        // Ignore if pointer capture isn't supported for synthetic events
+      }
+    },
+    [
+      phase,
+      item.id,
+      item.packed,
+      raycastClientToPlane,
+      onDragStart,
+      onDragZoneChange,
+      onToggleUnpack,
+      sizeScale,
+      gl.domElement,
+    ],
+  );
+
+  // Window pointer tracking strictly filtered by activePointerId (multi-touch / palm safe!)
+  useEffect(() => {
+    if (!dragging) return;
+    const itemId = item.id;
+    const clampX = isPortrait ? 1.55 : 2.5;
+    const clampZMin = -1.25;
+    const clampZMax = isPortrait ? 1.85 : 2.0;
+
+    const handleMove = (ev: PointerEvent) => {
+      if (!draggingRef.current) return;
+      if (activePointerIdRef.current !== null && ev.pointerId !== activePointerIdRef.current) {
+        return;
+      }
+      if (raycastClientToPlane(ev.clientX, ev.clientY, _planeHit)) {
+        rawPlaneHitRef.current.set(
+          THREE.MathUtils.clamp(_planeHit.x, -clampX, clampX),
+          _planeHit.y,
+          THREE.MathUtils.clamp(_planeHit.z, clampZMin, clampZMax),
+        );
+
+        const candX = THREE.MathUtils.clamp(
+          rawPlaneHitRef.current.x + grabOffsetRef.current.x,
+          -clampX,
+          clampX,
+        );
+        const candZ = THREE.MathUtils.clamp(
+          rawPlaneHitRef.current.z + grabOffsetRef.current.z,
+          clampZMin,
+          clampZMax,
+        );
+        const nowInZone = isInsideDropZone(candX, candZ, sizeScale, 0.22);
+
+        if (nowInZone !== inZoneRef.current) {
+          inZoneRef.current = nowInZone;
+          onDragZoneChange(nowInZone);
+          if (nowInZone) {
+            soundEngine.playDropZoneHover();
+          }
+        }
+      }
+    };
+
+    const finishDrag = (ev: PointerEvent) => {
+      if (!draggingRef.current) return;
+      if (activePointerIdRef.current !== null && ev.pointerId !== activePointerIdRef.current) {
+        return;
+      }
+      const droppedIn = inZoneRef.current;
+      draggingRef.current = false;
+      activePointerIdRef.current = null;
+      inZoneRef.current = false;
+      setDragging(false);
+      onDragZoneChange(false);
+      onDragEnd(itemId, droppedIn);
+    };
+
+    window.addEventListener('pointermove', handleMove, { passive: true });
+    window.addEventListener('pointerup', finishDrag);
+    window.addEventListener('pointercancel', finishDrag);
+    return () => {
+      window.removeEventListener('pointermove', handleMove);
+      window.removeEventListener('pointerup', finishDrag);
+      window.removeEventListener('pointercancel', finishDrag);
+    };
+  }, [dragging, item.id, isPortrait, raycastClientToPlane, sizeScale, onDragZoneChange, onDragEnd]);
+
+  useEffect(() => {
+    if (dragging) {
+      document.body.style.cursor = 'grabbing';
+      return () => {
+        document.body.style.cursor = '';
+      };
+    }
+    if (hovered && phase === 'open') {
+      document.body.style.cursor = item.packed ? 'pointer' : 'grab';
+      return () => {
+        document.body.style.cursor = '';
+      };
+    }
+    return undefined;
+  }, [dragging, hovered, phase, item.packed]);
+
+  useFrame((state, delta) => {
+    const group = groupRef.current;
+    if (!group) return;
+
+    const dt = Math.min(delta, 0.05);
+    const t = state.clock.elapsedTime;
+
+    if (!initializedRef.current) {
+      if (item.packed) {
+        group.position.set(...packedSlot.position);
+        group.rotation.set(...packedSlot.rotation);
+        group.scale.setScalar(packedSlot.scale);
+      } else {
+        group.position.set(...hoverSlot.position);
+        group.rotation.set(...hoverSlot.rotation);
+        group.scale.setScalar(1);
+      }
+      initializedRef.current = true;
+    } else if (draggingRef.current) {
+      // Frame-rate-independent exponential decay of initial perspective grab offset
+      grabOffsetRef.current.multiplyScalar(Math.exp(-13 * dt));
+      if (grabOffsetRef.current.lengthSq() < 0.0002) {
+        grabOffsetRef.current.set(0, 0, 0);
+      }
+
+      const clampX = isPortrait ? 1.55 : 2.5;
+      const desiredX = THREE.MathUtils.clamp(
+        rawPlaneHitRef.current.x + grabOffsetRef.current.x,
+        -clampX,
+        clampX,
+      );
+      const desiredZ = THREE.MathUtils.clamp(
+        rawPlaneHitRef.current.z + grabOffsetRef.current.z,
+        -1.25,
+        2.0,
+      );
+
+      // Re-evaluate drop zone cleanly each frame as offset settles
+      const nowInZone = isInsideDropZone(desiredX, desiredZ, sizeScale, 0.22);
+      if (nowInZone !== inZoneRef.current) {
+        inZoneRef.current = nowInZone;
+        onDragZoneChange(nowInZone);
+        if (nowInZone) soundEngine.playDropZoneHover();
+      }
+
+      // Hover cleanly ABOVE the glowing blue rim (0.88) before settling into cavity on release!
+      const snappedX = nowInZone ? THREE.MathUtils.lerp(desiredX, desiredX * 0.9, 0.24) : desiredX;
+      const snappedZ = nowInZone ? THREE.MathUtils.lerp(desiredZ, desiredZ * 0.86, 0.26) : desiredZ;
+      const targetY = nowInZone ? 0.88 : 1.18;
+
+      _targetPos.set(snappedX, targetY, snappedZ);
+      const followRate = 1 - Math.exp(-22 * dt);
+      group.position.lerp(_targetPos, followRate);
+
+      const targetRotX = nowInZone ? 0.04 : 0.16;
+      const targetRotY = nowInZone ? 0 : hoverSlot.rotation[1] * 0.4;
+      const targetRotZ = THREE.MathUtils.clamp(
+        (group.position.x - snappedX) * 0.32,
+        -0.22,
+        0.22,
+      );
+      group.rotation.x = THREE.MathUtils.lerp(group.rotation.x, targetRotX, 1 - Math.exp(-14 * dt));
+      group.rotation.y = THREE.MathUtils.lerp(group.rotation.y, targetRotY, 1 - Math.exp(-14 * dt));
+      group.rotation.z = THREE.MathUtils.lerp(group.rotation.z, targetRotZ, 1 - Math.exp(-14 * dt));
+
+      _targetScale.setScalar(nowInZone ? 0.94 : 1.06);
+      group.scale.lerp(_targetScale, 1 - Math.exp(-16 * dt));
+    } else if (item.packed) {
+      if (settleArcRef.current > 0.001) {
+        settleArcRef.current = Math.max(0, settleArcRef.current - dt * 3.2);
+      }
+      const arcLift = Math.sin(settleArcRef.current * Math.PI) * 0.18;
+      const unpackHoverLift = hoveredRef.current && phase === 'open' ? 0.032 : 0;
+
+      _targetPos.set(
+        packedSlot.position[0],
+        packedSlot.position[1] + arcLift + unpackHoverLift,
+        packedSlot.position[2],
+      );
+      const settleRate = 1 - Math.exp(-12 * dt);
+      group.position.lerp(_targetPos, settleRate);
+
+      group.rotation.x = THREE.MathUtils.lerp(group.rotation.x, packedSlot.rotation[0], settleRate);
+      group.rotation.y = THREE.MathUtils.lerp(group.rotation.y, packedSlot.rotation[1], settleRate);
+      group.rotation.z = THREE.MathUtils.lerp(group.rotation.z, packedSlot.rotation[2], settleRate);
+
+      const closedCompact = phase === 'completed' || phase === 'zipping';
+      const targetS = closedCompact
+        ? packedSlot.scale * 0.82
+        : hoveredRef.current && phase === 'open'
+          ? packedSlot.scale * 1.06
+          : packedSlot.scale;
+      _targetScale.setScalar(targetS);
+      group.scale.lerp(_targetScale, 1 - Math.exp(-12 * dt));
+    } else {
+      const bobY = Math.sin(t * hoverSlot.bobSpeed + hoverSlot.bobPhase) * hoverSlot.bobAmp;
+      const hoverLift = hoveredRef.current ? 0.06 : 0;
+      _targetPos.set(
+        hoverSlot.position[0],
+        hoverSlot.position[1] + bobY + hoverLift,
+        hoverSlot.position[2],
+      );
+
+      const springRate = 1 - Math.exp(-9.5 * dt);
+      group.position.lerp(_targetPos, springRate);
+
+      const breatheY = Math.sin(t * 0.85 + hoverSlot.bobPhase) * 0.08;
+      const breatheX = Math.cos(t * 0.7 + hoverSlot.bobPhase) * 0.03;
+      group.rotation.x = THREE.MathUtils.lerp(
+        group.rotation.x,
+        hoverSlot.rotation[0] + breatheX,
+        springRate,
+      );
+      group.rotation.y = THREE.MathUtils.lerp(
+        group.rotation.y,
+        hoverSlot.rotation[1] + breatheY,
+        springRate,
+      );
+      group.rotation.z = THREE.MathUtils.lerp(
+        group.rotation.z,
+        hoverSlot.rotation[2],
+        springRate,
+      );
+
+      _targetScale.setScalar(hoveredRef.current ? 1.08 : 1.0);
+      group.scale.lerp(_targetScale, 1 - Math.exp(-14 * dt));
+    }
+
+    // Project 3D anchor to 2D viewport coordinates with depth sorting + discoverable unpack cue
+    const showUnpackedPill =
+      !item.packed && phase === 'open' && (!isAnyDragging || draggingRef.current);
+    const showPackedHoverPill =
+      item.packed && hoveredRef.current && phase === 'open' && !isAnyDragging;
+
+    if ((showUnpackedPill || showPackedHoverPill) && labelBridgeRef.current) {
+      const anchorOffsetY = showPackedHoverPill ? 0.22 : -0.23;
+      _projVec.set(group.position.x, group.position.y + anchorOffsetY, group.position.z);
+      _projVec.project(camera);
+      const sx = (_projVec.x * 0.5 + 0.5) * size.width;
+      const sy = (-_projVec.y * 0.5 + 0.5) * size.height;
+      const inFront = _projVec.z < 1;
+
+      const mode = showPackedHoverPill
+        ? 'unpack'
+        : draggingRef.current && inZoneRef.current
+          ? 'dropzone'
+          : draggingRef.current
+            ? 'dragging'
+            : hoveredRef.current
+              ? 'hovered'
+              : 'idle';
+
+      labelBridgeRef.current.update(
+        item.id,
+        sx,
+        sy,
+        _projVec.z,
+        inFront,
+        mode,
+        item.label,
+      );
+    } else if (labelBridgeRef.current) {
+      labelBridgeRef.current.update(item.id, -9999, -9999, 1, false, 'idle', item.label);
+    }
+  });
+
+  // Cast crisp depth shadows onto the suitcase interior while dragging or packed,
+  // avoiding stray sharp grey rectangles on the empty white studio floor while floating!
+  const shouldCastShadow = item.packed || dragging;
+
+  return (
+    <group ref={groupRef} name={`item-${item.id}`}>
+      {/* Generous invisible tactile hit sphere */}
+      <mesh
+        onPointerDown={handlePointerDown}
+        onPointerOver={(e) => {
+          e.stopPropagation();
+          hoveredRef.current = true;
+          setHovered(true);
+        }}
+        onPointerOut={(e) => {
+          e.stopPropagation();
+          hoveredRef.current = false;
+          setHovered(false);
+        }}
+      >
+        <sphereGeometry args={[item.packed ? 0.22 : 0.29, 12, 12]} />
+        <meshBasicMaterial transparent opacity={0} depthWrite={false} />
+      </mesh>
+
+      <AssetLoader
+        category={item.category}
+        fallback={
+          <ProceduralItemMesh
+            category={item.category}
+            label={item.label}
+            castShadow={shouldCastShadow}
+          />
+        }
+      />
+    </group>
+  );
+}
