@@ -3,6 +3,7 @@ import { type ThreeEvent, useFrame, useThree } from '@react-three/fiber';
 import * as THREE from 'three';
 import { AssetLoader } from '../../engine/AssetLoader';
 import {
+  CATEGORY_BOTTOM_OFFSET,
   computeHoverSlot,
   computePackedSlot,
   isInsideDropZone,
@@ -27,7 +28,12 @@ interface DraggableItemProps {
   onToggleUnpack: (itemId: number) => void;
 }
 
-const DRAG_PLANE = new THREE.Plane(new THREE.Vector3(0, 1, 0), -0.96);
+// Slanted 1:1 cursor-locked drag plane passing directly through BOTH the floating sky items
+// (y ≈ 1.54, z ≈ -0.22) AND the open suitcase cavity (y ≈ 0.58, z ≈ +0.33) — zero parallax slip on grab or drag!
+const DRAG_PLANE = new THREE.Plane().setFromNormalAndCoplanarPoint(
+  new THREE.Vector3(0, 0.514, 0.857).normalize(),
+  new THREE.Vector3(0, 0.66, 0.28),
+);
 const _raycaster = new THREE.Raycaster();
 const _ndc = new THREE.Vector2();
 const _planeHit = new THREE.Vector3();
@@ -87,17 +93,25 @@ export function DraggableItem({
     prevPackedRef.current = item.packed;
   }, [item.packed]);
 
-  // Abort active drag cleanly if phase transitions away from 'open'
+  // Abort active drag cleanly if phase transitions away from 'open' (and release pointer capture)
   useEffect(() => {
     if (phase !== 'open' && draggingRef.current) {
+      const pid = activePointerIdRef.current;
       draggingRef.current = false;
       activePointerIdRef.current = null;
       inZoneRef.current = false;
       setDragging(false);
       onDragZoneChange(false);
       onDragEnd(item.id, false);
+      if (pid !== null) {
+        try {
+          gl.domElement.releasePointerCapture(pid);
+        } catch {
+          // Ignore synthetic events
+        }
+      }
     }
-  }, [phase, item.id, onDragZoneChange, onDragEnd]);
+  }, [phase, item.id, onDragZoneChange, onDragEnd, gl.domElement]);
 
   // Hide projected label cleanly on unmount
   useEffect(() => {
@@ -137,7 +151,7 @@ export function DraggableItem({
         rawPlaneHitRef.current.copy(_planeHit);
         grabOffsetRef.current.set(
           groupRef.current.position.x - _planeHit.x,
-          0,
+          groupRef.current.position.y - _planeHit.y,
           groupRef.current.position.z - _planeHit.z,
         );
       } else {
@@ -155,7 +169,8 @@ export function DraggableItem({
         groupRef.current.position.x,
         groupRef.current.position.z,
         sizeScale,
-        0.22,
+        0.24,
+        groupRef.current.position.y,
       );
       inZoneRef.current = initiallyInZone;
       onDragZoneChange(initiallyInZone);
@@ -204,12 +219,13 @@ export function DraggableItem({
           -clampX,
           clampX,
         );
+        const candY = rawPlaneHitRef.current.y + grabOffsetRef.current.y;
         const candZ = THREE.MathUtils.clamp(
           rawPlaneHitRef.current.z + grabOffsetRef.current.z,
           clampZMin,
           clampZMax,
         );
-        const nowInZone = isInsideDropZone(candX, candZ, sizeScale, 0.22);
+        const nowInZone = isInsideDropZone(candX, candZ, sizeScale, 0.24, candY);
 
         if (nowInZone !== inZoneRef.current) {
           inZoneRef.current = nowInZone;
@@ -227,11 +243,19 @@ export function DraggableItem({
         return;
       }
       const droppedIn = inZoneRef.current;
+      const pid = activePointerIdRef.current;
       draggingRef.current = false;
       activePointerIdRef.current = null;
       inZoneRef.current = false;
       setDragging(false);
       onDragZoneChange(false);
+      if (pid !== null) {
+        try {
+          gl.domElement.releasePointerCapture(pid);
+        } catch {
+          // Ignore synthetic events
+        }
+      }
       onDragEnd(itemId, droppedIn);
     };
 
@@ -274,14 +298,19 @@ export function DraggableItem({
         group.rotation.set(...packedSlot.rotation);
         group.scale.setScalar(packedSlot.scale);
       } else {
-        group.position.set(...hoverSlot.position);
+        // Freshly queued items entering the staging tray gently float down into place!
+        group.position.set(
+          hoverSlot.position[0],
+          hoverSlot.position[1] + 0.14,
+          hoverSlot.position[2],
+        );
         group.rotation.set(...hoverSlot.rotation);
-        group.scale.setScalar(1);
+        group.scale.setScalar(0.88);
       }
       initializedRef.current = true;
     } else if (draggingRef.current) {
-      // Frame-rate-independent exponential decay of initial perspective grab offset
-      grabOffsetRef.current.multiplyScalar(Math.exp(-13 * dt));
+      // Frame-rate-independent gentle relaxation of tiny initial grab offset
+      grabOffsetRef.current.multiplyScalar(Math.exp(-10 * dt));
       if (grabOffsetRef.current.lengthSq() < 0.0002) {
         grabOffsetRef.current.set(0, 0, 0);
       }
@@ -292,27 +321,30 @@ export function DraggableItem({
         -clampX,
         clampX,
       );
+      const desiredY = rawPlaneHitRef.current.y + grabOffsetRef.current.y;
       const desiredZ = THREE.MathUtils.clamp(
         rawPlaneHitRef.current.z + grabOffsetRef.current.z,
         -1.25,
         2.0,
       );
 
-      // Re-evaluate drop zone cleanly each frame as offset settles
-      const nowInZone = isInsideDropZone(desiredX, desiredZ, sizeScale, 0.22);
+      // Re-evaluate drop zone cleanly each frame using X, Y, Z!
+      const nowInZone = isInsideDropZone(desiredX, desiredZ, sizeScale, 0.24, desiredY);
       if (nowInZone !== inZoneRef.current) {
         inZoneRef.current = nowInZone;
         onDragZoneChange(nowInZone);
         if (nowInZone) soundEngine.playDropZoneHover();
       }
 
-      // Hover cleanly ABOVE the glowing blue rim (0.88) before settling into cavity on release!
-      const snappedX = nowInZone ? THREE.MathUtils.lerp(desiredX, desiredX * 0.9, 0.24) : desiredX;
-      const snappedZ = nowInZone ? THREE.MathUtils.lerp(desiredZ, desiredZ * 0.86, 0.26) : desiredZ;
-      const targetY = nowInZone ? 0.88 : 1.18;
+      // Track 1:1 under finger while clamping cleanly ABOVE the glowing blue suitcase rim (>= 0.66)!
+      const snappedX = nowInZone ? THREE.MathUtils.lerp(desiredX, desiredX * 0.9, 0.22) : desiredX;
+      const snappedZ = nowInZone ? THREE.MathUtils.lerp(desiredZ, desiredZ * 0.86, 0.24) : desiredZ;
+      const targetY = nowInZone
+        ? THREE.MathUtils.clamp(desiredY, 0.68, 0.92)
+        : THREE.MathUtils.clamp(desiredY, 0.72, 2.55);
 
       _targetPos.set(snappedX, targetY, snappedZ);
-      const followRate = 1 - Math.exp(-22 * dt);
+      const followRate = 1 - Math.exp(-24 * dt);
       group.position.lerp(_targetPos, followRate);
 
       const targetRotX = nowInZone ? 0.04 : 0.16;
@@ -347,7 +379,8 @@ export function DraggableItem({
       group.rotation.y = THREE.MathUtils.lerp(group.rotation.y, packedSlot.rotation[1], settleRate);
       group.rotation.z = THREE.MathUtils.lerp(group.rotation.z, packedSlot.rotation[2], settleRate);
 
-      const closedCompact = phase === 'completed' || phase === 'zipping';
+      const closedCompact =
+        phase === 'completed' || phase === 'ready_to_zip' || phase === 'closing_lid';
       const targetS = closedCompact
         ? packedSlot.scale * 0.82
         : hoveredRef.current && phase === 'open'
@@ -396,11 +429,15 @@ export function DraggableItem({
       item.packed && hoveredRef.current && phase === 'open' && !isAnyDragging;
 
     if ((showUnpackedPill || showPackedHoverPill) && labelBridgeRef.current) {
-      const anchorOffsetY = showPackedHoverPill ? 0.22 : -0.23;
+      // Project each item's exact per-category base + crisp screen-space pixel padding
+      // so pills NEVER clip onto the bottom of Passport, Camera, Headphones, or Linen Shirt!
+      const bottomExtent = CATEGORY_BOTTOM_OFFSET[item.category] ?? 0.14;
+      const anchorOffsetY = showPackedHoverPill ? 0.18 : -bottomExtent;
       _projVec.set(group.position.x, group.position.y + anchorOffsetY, group.position.z);
       _projVec.project(camera);
       const sx = (_projVec.x * 0.5 + 0.5) * size.width;
-      const sy = (-_projVec.y * 0.5 + 0.5) * size.height;
+      const sy =
+        (-_projVec.y * 0.5 + 0.5) * size.height + (showPackedHoverPill ? -18 : 16);
       const inFront = _projVec.z < 1;
 
       const mode = showPackedHoverPill
@@ -433,7 +470,7 @@ export function DraggableItem({
 
   return (
     <group ref={groupRef} name={`item-${item.id}`}>
-      {/* Generous invisible tactile hit sphere */}
+      {/* Generous invisible tactile hit sphere (~44pt thumb target on mobile portrait!) */}
       <mesh
         onPointerDown={handlePointerDown}
         onPointerOver={(e) => {
@@ -447,7 +484,7 @@ export function DraggableItem({
           setHovered(false);
         }}
       >
-        <sphereGeometry args={[item.packed ? 0.22 : 0.29, 12, 12]} />
+        <sphereGeometry args={[item.packed ? 0.24 : isPortrait ? 0.38 : 0.31, 14, 14]} />
         <meshBasicMaterial transparent opacity={0} depthWrite={false} />
       </mesh>
 

@@ -1,193 +1,153 @@
 import { useEffect, useRef } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
-import { OrbitControls } from '@react-three/drei';
-import type { OrbitControls as OrbitControlsImpl } from 'three-stdlib';
 import * as THREE from 'three';
-import { SUITCASE_DIMS } from '../../engine/suitcaseConfig';
-import type { SuitcasePhase, SuitcaseSizeId } from '../../types';
+import type { AppScreen, SuitcasePhase, SuitcaseSizeId } from '../../types';
 
 interface CameraControllerProps {
+  screen: AppScreen;
   phase: SuitcasePhase;
   sizeId: SuitcaseSizeId;
-  lidAngleRef: React.MutableRefObject<number>;
   isDraggingItem: boolean;
-  customizeOpen: boolean;
-  newTripOpen: boolean;
+  isDraggingZipper: boolean;
 }
 
-const _openPos = new THREE.Vector3();
-const _openTarget = new THREE.Vector3();
-const _closedPos = new THREE.Vector3();
-const _closedTarget = new THREE.Vector3();
 const _desiredPos = new THREE.Vector3();
 const _desiredTarget = new THREE.Vector3();
+const _currentTarget = new THREE.Vector3(0, 0.9, 0);
 
 /**
- * Aspect-ratio-aware Apple product-photography camera rig.
- * - Continuously interpolates framing with `lidAngleRef.current` during lid closure/reopen
- *   so the lid is NEVER cropped off the top edge mid-motion.
- * - Uses one unified clock (`elapsedRef`) for OrbitControls timeout so recentering never breaks.
- * - Shifts cleanly above CustomizeDrawer & CompletionOverlay on desktop and portrait mobile.
+ * Locked, museum-grade Apple studio camera controller.
+ * - ZERO free 3D orbiting/panning/zooming — users simply see the suitcase from
+ *   curated, fixed industrial-design perspectives with whisper-quiet ambient breathing.
+ * - Setup screens (`setup_style`, `setup_color`): closed suitcase framed heroically in the center.
+ * - Packing (`open`): suitcase sits cleanly anchored at the BOTTOM of the screen while
+ *   floating 3D items hover in pure, unobstructed white studio space ABOVE it.
+ * - Zipping (`ready_to_zip`): intimate front-on 3/4 view placing the horizontal front zipper
+ *   track generously across the viewport for effortless 1:1 physical finger/mouse zipping.
+ * - Completed (`completed`): iconic closed-case hero showcase floating above the completion card.
  */
 export function CameraController({
+  screen,
   phase,
   sizeId,
-  lidAngleRef,
   isDraggingItem,
-  customizeOpen,
-  newTripOpen,
+  isDraggingZipper,
 }: CameraControllerProps) {
   const { camera, size } = useThree();
-  const controlsRef = useRef<OrbitControlsImpl>(null);
-  const userInteractingRef = useRef(false);
-  const lastInteractionElapsedRef = useRef(-100);
-  const clockElapsedRef = useRef(0);
   const initializedRef = useRef(false);
 
   const aspect = size.width / Math.max(1, size.height);
   const isPortrait = aspect < 0.85;
 
   const computeFraming = (t: number) => {
-    const breathX = Math.sin(t * 0.42) * 0.05;
-    const breathY = Math.cos(t * 0.34) * 0.028;
+    const breathAmp = isDraggingItem || isDraggingZipper ? 0 : 1;
+    const breathX = Math.sin(t * 0.4) * 0.032 * breathAmp;
+    const breathY = Math.cos(t * 0.32) * 0.018 * breathAmp;
 
     const vFovRad = THREE.MathUtils.degToRad(35);
     const tanHalfV = Math.tan(vFovRad / 2);
     const tanHalfH = tanHalfV * aspect;
+    const sizeBoost = sizeId === 'check-in' ? 1.07 : sizeId === 'weekender' ? 0.94 : 1.0;
 
-    const sizeBoost = sizeId === 'check-in' ? 1.09 : sizeId === 'weekender' ? 0.95 : 1.0;
+    // 1. Setup Carousel Screens (Suitcase & Color Swipe Pickers)
+    if (screen === 'setup_style' || screen === 'setup_color') {
+      // Wide desktop margin so even Check-In stays completely clear of edge chevrons;
+      // bold mobile hero since mobile arrows live cleanly beside the bottom label!
+      const neededW = (isPortrait ? 3.05 : 3.45) * sizeBoost;
+      const neededH = (isPortrait ? 2.9 : 2.48) * sizeBoost;
+      const dist = Math.max(4.6 * sizeBoost, neededW / (2 * tanHalfH), neededH / (2 * tanHalfV));
+      const az = screen === 'setup_style' ? 0.42 : 0.22;
+      const el = isPortrait ? 0.46 : 0.44;
+      _desiredTarget.set(0, isPortrait ? 0.12 : 0.22, 0.02);
+      _desiredPos.set(
+        _desiredTarget.x + Math.sin(az) * Math.cos(el) * dist + breathX,
+        _desiredTarget.y + Math.sin(el) * dist + breathY,
+        _desiredTarget.z + Math.cos(az) * Math.cos(el) * dist,
+      );
+      return;
+    }
 
-    // 1. Canonical OPEN suitcase framing
-    const openDistBase = customizeOpen ? 1.08 : 1.0;
-    const openNeededW = (isPortrait ? 2.95 : 3.58) * sizeBoost * openDistBase;
-    const openNeededH = (isPortrait ? 3.55 : 3.38) * sizeBoost * openDistBase;
-    const openDist = Math.max(
-      5.7 * sizeBoost * openDistBase,
-      openNeededW / (2 * tanHalfH),
-      openNeededH / (2 * tanHalfV),
+    if (screen === 'setup_items') {
+      // Soft ambient distant hero while user browses the full-screen items list
+      const dist = 5.6;
+      _desiredTarget.set(0, 0.35, 0);
+      _desiredPos.set(0.9 + breathX, 2.5 + breathY, dist);
+      return;
+    }
+
+    // 2. Main Packing Screen — Suitcase sits boldly at the BOTTOM, items float in white space ABOVE!
+    if (phase === 'open' || phase === 'settling') {
+      const neededW = (isPortrait ? 2.5 : 3.55) * sizeBoost;
+      const neededH = (isPortrait ? 3.45 : 3.15) * sizeBoost;
+      const dist = Math.max(5.45 * sizeBoost, neededW / (2 * tanHalfH), neededH / (2 * tanHalfV));
+
+      // Gentle fixed front-3/4 studio angle looking slightly down into the bottom-anchored open tub
+      const az = isPortrait ? 0.06 : 0.11;
+      const el = isPortrait ? 0.6 : 0.56;
+      // Shifting target Y cleanly above the bottom tub anchors the suitcase boldly at the bottom
+      // while leaving pure, uncluttered white studio space above for the floating 3D items!
+      _desiredTarget.set(0, isPortrait ? 1.14 : 1.04, -0.04);
+      _desiredPos.set(
+        _desiredTarget.x + Math.sin(az) * Math.cos(el) * dist + breathX,
+        _desiredTarget.y + Math.sin(el) * dist + breathY,
+        _desiredTarget.z + Math.cos(az) * Math.cos(el) * dist,
+      );
+      return;
+    }
+
+    // 3. Lid Closing & Interactive Physical Zip-Up ("Slide zipper to close")
+    if (phase === 'closing_lid' || phase === 'ready_to_zip' || phase === 'reopening') {
+      const neededW = 3.05 * sizeBoost;
+      const neededH = (isPortrait ? 2.65 : 2.15) * sizeBoost;
+      const dist = Math.max(4.15 * sizeBoost, neededW / (2 * tanHalfH), neededH / (2 * tanHalfV));
+      // Nearly straight-on gentle 3/4 view so the horizontal front zipper seam is maximally ergonomic to drag!
+      const az = phase === 'ready_to_zip' ? 0.1 : 0.16;
+      const el = isPortrait ? 0.45 : 0.42;
+      _desiredTarget.set(0, isPortrait ? 0.24 : 0.34, 0.06);
+      _desiredPos.set(
+        _desiredTarget.x + Math.sin(az) * Math.cos(el) * dist + breathX,
+        _desiredTarget.y + Math.sin(el) * dist + breathY,
+        _desiredTarget.z + Math.cos(az) * Math.cos(el) * dist,
+      );
+      return;
+    }
+
+    // 4. Completed ("Packed & Ready") Hero Showcase floating cleanly above bottom overlay
+    const neededW = 3.15 * sizeBoost;
+    const neededH = (isPortrait ? 2.95 : 2.38) * sizeBoost;
+    const dist = Math.max(4.45 * sizeBoost, neededW / (2 * tanHalfH), neededH / (2 * tanHalfV));
+    const az = 0.34;
+    const el = isPortrait ? 0.48 : 0.44;
+    _desiredTarget.set(0, isPortrait ? -0.1 : -0.02, 0.04);
+    _desiredPos.set(
+      _desiredTarget.x + Math.sin(az) * Math.cos(el) * dist + breathX,
+      _desiredTarget.y + Math.sin(el) * dist + breathY,
+      _desiredTarget.z + Math.cos(az) * Math.cos(el) * dist,
     );
-    const openAz = isPortrait ? 0.14 : 0.22;
-    const openEl = isPortrait ? 0.5 : 0.51;
-    const openSheetShiftY = customizeOpen
-      ? isPortrait
-        ? -0.46
-        : -0.34
-      : newTripOpen
-        ? -0.15
-        : 0;
-    _openTarget.set(0, (isPortrait ? 0.96 : 0.96) + openSheetShiftY, -0.05);
-    _openPos.set(
-      _openTarget.x + Math.sin(openAz) * Math.cos(openEl) * openDist + breathX,
-      _openTarget.y + Math.sin(openEl) * openDist + breathY,
-      _openTarget.z + Math.cos(openAz) * Math.cos(openEl) * openDist,
-    );
-
-    // 2. Canonical CLOSED / ZIPPING / COMPLETED hero showcase framing
-    const isCompleted = phase === 'completed';
-    const closedNeededW = 3.15 * sizeBoost;
-    const closedNeededH = (isPortrait ? 2.95 : 2.38) * sizeBoost;
-    const closedDist = Math.max(
-      (isCompleted ? 4.45 : 4.2) * sizeBoost,
-      closedNeededW / (2 * tanHalfH),
-      closedNeededH / (2 * tanHalfV),
-    );
-    const closedAz = isCompleted ? 0.34 : 0.26;
-    const closedEl = isPortrait ? 0.5 : 0.45;
-    // Lower target slightly on completed/customize so the closed case floats proudly ABOVE the bottom card
-    const closedTargetY = customizeOpen
-      ? isPortrait
-        ? -0.22
-        : -0.12
-      : isCompleted
-        ? isPortrait
-          ? -0.14
-          : -0.06
-        : 0.36;
-
-    _closedTarget.set(0, closedTargetY, 0.04);
-    _closedPos.set(
-      _closedTarget.x + Math.sin(closedAz) * Math.cos(closedEl) * closedDist + breathX,
-      _closedTarget.y + Math.sin(closedEl) * closedDist + breathY,
-      _closedTarget.z + Math.cos(closedAz) * Math.cos(closedEl) * closedDist,
-    );
-
-    // 3. Continuously tie camera zoom/framing to the live physical lid angle (0 = open, 1 = closed)
-    // Smoothstep curve holds wide framing until the lid has folded well down -> ZERO lid cropping!
-    const rawClosed = THREE.MathUtils.clamp(
-      1 - Math.abs(lidAngleRef.current / SUITCASE_DIMS.lidOpenAngle),
-      0,
-      1,
-    );
-    const blend = rawClosed * rawClosed * (3 - 2 * rawClosed);
-
-    _desiredTarget.lerpVectors(_openTarget, _closedTarget, blend);
-    _desiredPos.lerpVectors(_openPos, _closedPos, blend);
   };
 
   useEffect(() => {
     if (!initializedRef.current) {
       computeFraming(0);
       camera.position.copy(_desiredPos);
-      if (controlsRef.current) {
-        controlsRef.current.target.copy(_desiredTarget);
-        controlsRef.current.update();
-      } else {
-        camera.lookAt(_desiredTarget);
-      }
+      _currentTarget.copy(_desiredTarget);
+      camera.lookAt(_currentTarget);
       initializedRef.current = true;
     }
-  });
-
-  useEffect(() => {
-    if (phase !== 'open') {
-      lastInteractionElapsedRef.current = -100;
-    }
-  }, [phase]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   useFrame((state, delta) => {
-    const controls = controlsRef.current;
-    if (!controls) return;
-
-    const t = state.clock.elapsedTime;
-    clockElapsedRef.current = t;
     const dt = Math.min(delta, 0.05);
+    computeFraming(state.clock.elapsedTime);
 
-    const recentlyOrbited = t - lastInteractionElapsedRef.current < 3.8;
-    if (isDraggingItem || userInteractingRef.current || (recentlyOrbited && phase === 'open')) {
-      controls.update();
-      return;
-    }
-
-    computeFraming(t);
-    const speed = phase === 'open' ? 2.6 : 4.2;
+    const speed = isDraggingZipper ? 1.5 : 3.8;
     const factor = 1 - Math.exp(-speed * dt);
 
     camera.position.lerp(_desiredPos, factor);
-    controls.target.lerp(_desiredTarget, factor);
-    controls.update();
+    _currentTarget.lerp(_desiredTarget, factor);
+    camera.lookAt(_currentTarget);
   });
 
-  return (
-    <OrbitControls
-      ref={controlsRef}
-      makeDefault
-      enabled={!isDraggingItem && (phase === 'open' || phase === 'completed')}
-      enablePan={false}
-      enableDamping
-      dampingFactor={0.07}
-      minDistance={2.2}
-      maxDistance={12}
-      minPolarAngle={0.28}
-      maxPolarAngle={Math.PI / 2 - 0.14}
-      minAzimuthAngle={-Math.PI * 0.52}
-      maxAzimuthAngle={Math.PI * 0.52}
-      onStart={() => {
-        userInteractingRef.current = true;
-      }}
-      onEnd={() => {
-        userInteractingRef.current = false;
-        lastInteractionElapsedRef.current = clockElapsedRef.current;
-      }}
-    />
-  );
+  return null;
 }

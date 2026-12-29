@@ -149,11 +149,11 @@ export interface QuickAddPreset {
 export const QUICK_ADD_PRESETS: QuickAddPreset[] = [
   { label: 'Passport', category: 'passport' },
   { label: 'Headphones', category: 'headphones' },
-  { label: 'Sunglasses', category: 'sunglasses' },
   { label: 'Camera', category: 'camera' },
   { label: 'Sneakers', category: 'shoes' },
+  { label: 'Linen Shirt', category: 'apparel' },
+  { label: 'Sunglasses', category: 'sunglasses' },
   { label: 'USB-C Charger', category: 'charger' },
-  { label: 'Cashmere Sweater', category: 'apparel' },
   { label: 'Toiletries', category: 'toiletries' },
   { label: 'MacBook', category: 'laptop' },
   { label: 'Water Bottle', category: 'bottle' },

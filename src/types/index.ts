@@ -22,11 +22,17 @@ export type AssetCategory =
   | 'watch'
   | 'token';
 
+export type AppScreen =
+  | 'setup_style'
+  | 'setup_color'
+  | 'setup_items'
+  | 'packing';
+
 export type SuitcasePhase =
   | 'open'
   | 'settling'
   | 'closing_lid'
-  | 'zipping'
+  | 'ready_to_zip'
   | 'completed'
   | 'reopening';
 

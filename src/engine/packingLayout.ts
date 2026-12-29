@@ -16,39 +16,66 @@ export interface PackedSlot {
 }
 
 /**
+ * Per-category bottom extent (in world Y units below mesh center) so projected
+ * screen-space labels always sit cleanly beneath every item without overlapping!
+ */
+export const CATEGORY_BOTTOM_OFFSET: Record<AssetCategory, number> = {
+  passport: 0.18,
+  headphones: 0.15,
+  laptop: 0.16,
+  camera: 0.14,
+  shoes: 0.13,
+  sunglasses: 0.11,
+  apparel: 0.13,
+  toiletries: 0.14,
+  charger: 0.12,
+  bottle: 0.13,
+  book: 0.18,
+  watch: 0.16,
+  token: 0.11,
+};
+
+/**
  * Per-category resting floor offset & flatlay rotation so every packed item
- * rests flush on the interior twill floor (y = 0.104) with zero floating or floor-sinking.
+ * rests flush on the interior twill floor (y = 0.106) with zero floating or clipping.
  */
 const CATEGORY_PACKED_POSE: Record<
   AssetCategory,
   { halfHeight: number; rot: [number, number, number]; scale: number }
 > = {
-  passport: { halfHeight: 0.02, rot: [-0.06, 0.14, 0], scale: 0.92 },
-  headphones: { halfHeight: 0.072, rot: [Math.PI / 2 - 0.48, 0.12, 0.06], scale: 0.86 },
+  passport: { halfHeight: 0.022, rot: [-0.06, 0.14, 0], scale: 0.94 },
+  headphones: { halfHeight: 0.072, rot: [Math.PI / 2 - 0.16, 0.12, 0.06], scale: 0.88 },
   laptop: { halfHeight: 0.018, rot: [-0.04, 0.04, 0], scale: 0.88 },
-  camera: { halfHeight: 0.086, rot: [-0.14, 0.22, 0], scale: 0.9 },
-  shoes: { halfHeight: 0.056, rot: [-0.06, -0.24, 0], scale: 0.88 },
-  sunglasses: { halfHeight: 0.042, rot: [-0.26, 0.15, 0], scale: 0.92 },
-  apparel: { halfHeight: 0.054, rot: [-0.04, 0.06, 0], scale: 0.92 },
-  toiletries: { halfHeight: 0.076, rot: [-0.05, 0.12, 0], scale: 0.88 },
-  charger: { halfHeight: 0.042, rot: [-0.1, -0.15, 0], scale: 0.92 },
-  bottle: { halfHeight: 0.072, rot: [-0.12, 0.12, 0], scale: 0.88 },
-  book: { halfHeight: 0.03, rot: [-0.05, 0.1, 0], scale: 0.92 },
-  watch: { halfHeight: 0.074, rot: [-0.22, 0.1, 0], scale: 0.92 },
-  token: { halfHeight: 0.034, rot: [-0.12, 0.08, 0], scale: 0.92 },
+  camera: { halfHeight: 0.088, rot: [-0.14, 0.22, 0], scale: 0.92 },
+  shoes: { halfHeight: 0.058, rot: [-0.06, -0.24, 0], scale: 0.9 },
+  sunglasses: { halfHeight: 0.042, rot: [-0.26, 0.15, 0], scale: 0.94 },
+  apparel: { halfHeight: 0.056, rot: [-0.04, 0.06, 0], scale: 0.94 },
+  toiletries: { halfHeight: 0.076, rot: [-0.05, 0.12, 0], scale: 0.9 },
+  charger: { halfHeight: 0.042, rot: [-0.1, -0.15, 0], scale: 0.94 },
+  bottle: { halfHeight: 0.072, rot: [-0.12, 0.12, 0], scale: 0.9 },
+  book: { halfHeight: 0.03, rot: [-0.05, 0.1, 0], scale: 0.94 },
+  watch: { halfHeight: 0.074, rot: [-0.62, 0.1, 0], scale: 0.94 },
+  token: { halfHeight: 0.022, rot: [-0.12, 0.08, 0], scale: 0.94 },
 };
 
 /**
- * Computes clean, non-overlapping floating hover slots arrayed in an inviting
- * studio arc above the open suitcase cavity, keeping pills clear of the zipper rim
- * and interior divider zipper on both portrait mobile and desktop landscape viewports.
+ * Maximum unpacked items displayed simultaneously in the locked-camera staging tray
+ * (remaining items stay queued and glide in smoothly as items get packed — zero off-screen clipping!).
+ */
+export function getMaxVisibleUnpacked(isPortrait: boolean): number {
+  return isPortrait ? 6 : 5;
+}
+
+/**
+ * Computes spacious, gallery-grade floating hover slots arrayed cleanly in the pure
+ * white upper studio space ABOVE the bottom-anchored open suitcase (no cover behind them!).
  */
 export function computeHoverSlot(
   unpackedIndex: number,
-  totalUnpacked: number,
+  visibleUnpacked: number,
   isPortrait: boolean,
 ): HoverSlot {
-  const count = Math.max(1, totalUnpacked);
+  const count = Math.max(1, visibleUnpacked);
 
   const maxPerRow = isPortrait ? 3 : 5;
   const rowIndex = Math.floor(unpackedIndex / maxPerRow);
@@ -59,38 +86,38 @@ export function computeHoverSlot(
     itemsInThisRow === 1 ? 0 : (indexInRow / (itemsInThisRow - 1)) * 2 - 1;
 
   const spreadX = isPortrait
-    ? Math.min(1.64, (itemsInThisRow - 1) * 0.82)
-    : Math.min(2.24, (itemsInThisRow - 1) * 0.56);
+    ? Math.min(1.52, (itemsInThisRow - 1) * 0.76)
+    : Math.min(2.62, (itemsInThisRow - 1) * 0.66);
 
   const x = normalized * (spreadX * 0.5);
 
-  // Portrait: elevate both rows cleanly ABOVE the front rim & divider zipper tangents
-  const baseHoverY = isPortrait ? 1.56 : 1.48;
-  const arcLift = (1 - normalized * normalized) * (isPortrait ? 0.09 : 0.14);
-  const rowOffsetY = rowIndex * (isPortrait ? 0.78 : 0.52);
+  // Poised cleanly in the airy upper half of the screen well above the bottom-anchored suitcase!
+  const baseHoverY = isPortrait ? 1.54 : 1.52;
+  const arcLift = (1 - normalized * normalized) * (isPortrait ? 0.06 : 0.1);
+  const rowOffsetY = rowIndex * (isPortrait ? 0.68 : 0.62);
   const y = baseHoverY + arcLift + rowOffsetY;
 
-  const baseZ = isPortrait ? 0.44 : 0.36;
-  const arcZ = normalized * normalized * (isPortrait ? 0.12 : 0.2);
-  const rowOffsetZ = rowIndex * (isPortrait ? -0.18 : 0.28);
+  const baseZ = isPortrait ? -0.18 : -0.14;
+  const arcZ = normalized * normalized * 0.1;
+  const rowOffsetZ = rowIndex * -0.2;
   const z = baseZ + arcZ + rowOffsetZ;
 
-  const rotY = -normalized * 0.24;
-  const rotX = 0.14;
+  const rotY = -normalized * 0.2;
+  const rotX = 0.2;
   const rotZ = -normalized * 0.04;
 
   return {
     position: [x, y, z],
     rotation: [rotX, rotY, rotZ],
     bobPhase: unpackedIndex * 1.18 + rowIndex * 0.7,
-    bobSpeed: 1.32 + (unpackedIndex % 3) * 0.15,
-    bobAmp: 0.042,
+    bobSpeed: 1.25 + (unpackedIndex % 3) * 0.14,
+    bobAmp: 0.038,
   };
 }
 
 /**
- * Computes tidy, grounded flatlay packed coordinates nestled squarely inside the
- * suitcase bottom cavity between the two compression straps (x within [-0.62, 0.62]).
+ * Computes grounded flatlay packed coordinates nestled neatly inside the bottom cavity
+ * well between the two side compression straps.
  */
 export function computePackedSlot(
   slotIndex: number,
@@ -106,16 +133,15 @@ export function computePackedSlot(
   const col = idxInLayer % cols;
   const row = Math.floor(idxInLayer / cols);
 
-  // Keep comfortably inside the compression straps (straps sit at x = +/- 0.95)
   const usableW = (SUITCASE_DIMS.cavityWidth - 0.96) * sizeScale[0];
   const usableD = (SUITCASE_DIMS.cavityDepth - 0.78) * sizeScale[2];
 
   const colFrac = col / (cols - 1) - 0.5;
   const rowFrac = row / (rows - 1) - 0.5;
 
-  const nudgeX = Math.sin(slotIndex * 2.3) * 0.032;
-  const nudgeZ = Math.cos(slotIndex * 1.9) * 0.028;
-  const yawNudge = Math.sin(slotIndex * 3.1) * 0.12;
+  const nudgeX = Math.sin(slotIndex * 2.3) * 0.03;
+  const nudgeZ = Math.cos(slotIndex * 1.9) * 0.025;
+  const yawNudge = Math.sin(slotIndex * 3.1) * 0.1;
 
   const pose = CATEGORY_PACKED_POSE[category] ?? CATEGORY_PACKED_POSE.token;
   const floorTopY = 0.106 * sizeScale[1];
@@ -131,15 +157,19 @@ export function computePackedSlot(
 }
 
 /**
- * Tests whether a world-space point (x, z) lies inside the suitcase packing drop zone.
+ * Tests whether a world-space point (x, z, optional y) lies inside the suitcase packing drop zone.
+ * Requiring y <= 1.22 prevents sky-level floating items from falsely triggering the drop zone
+ * on the tilted 1:1 cursor-locked drag plane before the user drags them down to the cavity.
  */
 export function isInsideDropZone(
   x: number,
   z: number,
   sizeScale: [number, number, number],
-  generousMargin = 0.22,
+  generousMargin = 0.26,
+  y?: number,
 ): boolean {
+  if (y !== undefined && y > 1.22) return false;
   const halfW = SUITCASE_DIMS.width * 0.5 * sizeScale[0] + generousMargin;
   const halfD = SUITCASE_DIMS.depth * 0.5 * sizeScale[2] + generousMargin;
-  return Math.abs(x) <= halfW && Math.abs(z) <= halfD;
+  return Math.abs(x) <= halfW && z >= -halfD && z <= halfD + 0.16;
 }

@@ -203,10 +203,56 @@ class SoundEngine {
     tap.stop(now + 0.06);
   }
 
-  /**
-   * Subtle metallic zipper glide: a rapid burst of high-frequency bandpass teeth
-   * clicks gliding cleanly around the perimeter seam.
-   */
+  /** Single real-time metallic tooth tick triggered dynamically as the user physically drags the zipper! */
+  public playZipTooth(progress: number) {
+    this.vibrate(4);
+    const ctx = this.ensureContext();
+    if (!ctx || !this.noiseBuffer) return;
+
+    const now = ctx.currentTime;
+    const src = ctx.createBufferSource();
+    src.buffer = this.noiseBuffer;
+
+    const filter = ctx.createBiquadFilter();
+    filter.type = 'bandpass';
+    const freq = 3100 + Math.max(0, Math.min(1, progress)) * 1750;
+    filter.frequency.setValueAtTime(freq, now);
+    filter.Q.setValueAtTime(7.2, now);
+
+    const env = ctx.createGain();
+    env.gain.setValueAtTime(0.0001, now);
+    env.gain.linearRampToValueAtTime(0.032, now + 0.002);
+    env.gain.exponentialRampToValueAtTime(0.0001, now + 0.018);
+
+    src.connect(filter);
+    filter.connect(env);
+    env.connect(ctx.destination);
+    src.start(now, (progress * 0.73) % 1.0, 0.022);
+  }
+
+  /** Crisp brushed-metal latch lock click when the user finishes pulling the zipper into the lock */
+  public playZipLatch() {
+    this.vibrate([12, 30, 18]);
+    const ctx = this.ensureContext();
+    if (!ctx) return;
+
+    const now = ctx.currentTime;
+    const latch = ctx.createOscillator();
+    const latchGain = ctx.createGain();
+    latch.type = 'sine';
+    latch.frequency.setValueAtTime(1520, now);
+    latch.frequency.exponentialRampToValueAtTime(860, now + 0.038);
+    latchGain.gain.setValueAtTime(0.0001, now);
+    latchGain.gain.linearRampToValueAtTime(0.055, now + 0.003);
+    latchGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.05);
+
+    latch.connect(latchGain);
+    latchGain.connect(ctx.destination);
+    latch.start(now);
+    latch.stop(now + 0.055);
+  }
+
+  /** Subtle metallic zipper glide (used during automated Reopen unzip) */
   public playZipSequence(durationSec = 1.25, reverse = false) {
     this.vibrate([10, 35, 10, 35, 16]);
     const ctx = this.ensureContext();

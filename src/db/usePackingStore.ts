@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db, DEFAULT_PREFS } from './database';
-import { inferAssetCategory, STARTER_TRIP_TEMPLATES } from '../engine/itemCatalog';
+import { inferAssetCategory } from '../engine/itemCatalog';
 import { soundEngine } from '../engine/soundEngine';
 import type {
   PackingItem,
@@ -19,9 +19,9 @@ export interface CreateTripInput {
 }
 
 export function usePackingStore() {
-  const [initialized, setInitialized] = useState(false);
+  const [bootDone, setBootDone] = useState(false);
+  const [hasExistingTrips, setHasExistingTrips] = useState(false);
 
-  // Seed a clean, immediately interactive first-run trip in IndexedDB if empty
   useEffect(() => {
     let cancelled = false;
 
@@ -29,34 +29,7 @@ export function usePackingStore() {
       const existingPrefs = await db.preferences.get('default');
       const tripCount = await db.trips.count();
 
-      if (tripCount === 0) {
-        const template = STARTER_TRIP_TEMPLATES[0];
-        const now = Date.now();
-        const tripId = await db.trips.add({
-          name: template.name,
-          suitcaseColor: template.suitcaseColor,
-          suitcaseSize: template.suitcaseSize,
-          isCompleted: false,
-          createdAt: now,
-          updatedAt: now,
-        });
-
-        await db.items.bulkAdd(
-          template.items.map((label, idx) => ({
-            tripId,
-            label,
-            category: inferAssetCategory(label),
-            packed: false,
-            slotIndex: idx,
-            createdAt: now + idx,
-          })),
-        );
-
-        await db.preferences.put({
-          ...DEFAULT_PREFS,
-          activeTripId: tripId,
-        });
-      } else if (!existingPrefs) {
+      if (!existingPrefs) {
         const firstTrip = await db.trips.orderBy('updatedAt').reverse().first();
         await db.preferences.put({
           ...DEFAULT_PREFS,
@@ -65,7 +38,8 @@ export function usePackingStore() {
       }
 
       if (!cancelled) {
-        setInitialized(true);
+        setHasExistingTrips(tripCount > 0);
+        setBootDone(true);
       }
     }
 
@@ -75,17 +49,20 @@ export function usePackingStore() {
     };
   }, []);
 
-  const prefs = useLiveQuery(
+  const livePrefs = useLiveQuery(
     async (): Promise<UserPreferences> => (await db.preferences.get('default')) ?? DEFAULT_PREFS,
     [],
-    DEFAULT_PREFS,
   );
 
-  const trips = useLiveQuery(
+  const liveTrips = useLiveQuery(
     async (): Promise<Trip[]> => db.trips.orderBy('updatedAt').reverse().toArray(),
     [],
-    [] as Trip[],
   );
+
+  const prefs = livePrefs ?? DEFAULT_PREFS;
+  const trips = liveTrips ?? [];
+  // Never signal initialized until Dexie live queries have resolved — prevents returning-user boot race!
+  const initialized = bootDone && livePrefs !== undefined && liveTrips !== undefined;
 
   const activeTrip =
     trips.find((t) => t.id === prefs.activeTripId) ?? trips[0] ?? null;
@@ -99,17 +76,9 @@ export function usePackingStore() {
     [] as PackingItem[],
   );
 
-  // Keep sound engine synced with user preferences
   useEffect(() => {
     soundEngine.configure(prefs.soundEnabled, prefs.hapticsEnabled);
   }, [prefs.soundEnabled, prefs.hapticsEnabled]);
-
-  const setActiveTrip = useCallback(async (tripId: number) => {
-    await db.preferences.put({
-      ...(await db.preferences.get('default') ?? DEFAULT_PREFS),
-      activeTripId: tripId,
-    });
-  }, []);
 
   const createTrip = useCallback(async (input: CreateTripInput): Promise<number> => {
     const now = Date.now();
@@ -118,7 +87,7 @@ export function usePackingStore() {
       .filter((l) => l.length > 0);
 
     const tripId = await db.trips.add({
-      name: input.name.trim() || 'Untitled Trip',
+      name: input.name.trim() || 'My Trip',
       suitcaseColor: input.suitcaseColor,
       suitcaseSize: input.suitcaseSize,
       isCompleted: false,
@@ -145,7 +114,42 @@ export function usePackingStore() {
       activeTripId: tripId,
     });
 
+    setHasExistingTrips(true);
     return tripId;
+  }, []);
+
+  /** Syncs selected item labels onto an existing trip while preserving packed status! */
+  const syncTripItems = useCallback(async (tripId: number, desiredLabels: string[]) => {
+    const existing = await db.items.where('tripId').equals(tripId).toArray();
+    const desiredLower = new Set(desiredLabels.map((l) => l.trim().toLowerCase()));
+
+    // Remove unselected items
+    const toRemove = existing.filter((i) => !desiredLower.has(i.label.toLowerCase()));
+    if (toRemove.length > 0) {
+      await db.items.bulkDelete(toRemove.map((i) => i.id));
+    }
+
+    // Add newly selected items
+    const existingLower = new Set(existing.map((i) => i.label.toLowerCase()));
+    const toAdd = desiredLabels
+      .map((l) => l.trim())
+      .filter((l) => l.length > 0 && !existingLower.has(l.toLowerCase()));
+
+    if (toAdd.length > 0) {
+      const now = Date.now();
+      const baseIndex = existing.length;
+      await db.items.bulkAdd(
+        toAdd.map((label, idx) => ({
+          tripId,
+          label,
+          category: inferAssetCategory(label),
+          packed: false,
+          slotIndex: baseIndex + idx,
+          createdAt: now + idx,
+        })),
+      );
+      await db.trips.update(tripId, { isCompleted: false, updatedAt: now });
+    }
   }, []);
 
   const updateTripStyle = useCallback(
@@ -160,36 +164,6 @@ export function usePackingStore() {
     },
     [],
   );
-
-  const deleteTrip = useCallback(async (tripId: number) => {
-    await db.items.where('tripId').equals(tripId).delete();
-    await db.trips.delete(tripId);
-    const remaining = await db.trips.orderBy('updatedAt').reverse().first();
-    const currentPrefs = (await db.preferences.get('default')) ?? DEFAULT_PREFS;
-    await db.preferences.put({
-      ...currentPrefs,
-      activeTripId: remaining?.id ?? null,
-    });
-  }, []);
-
-  const addItem = useCallback(async (tripId: number, label: string) => {
-    const trimmed = label.trim();
-    if (!trimmed) return;
-    const existingCount = await db.items.where('tripId').equals(tripId).count();
-    await db.items.add({
-      tripId,
-      label: trimmed,
-      category: inferAssetCategory(trimmed),
-      packed: false,
-      slotIndex: existingCount,
-      createdAt: Date.now(),
-    });
-    await db.trips.update(tripId, { isCompleted: false, updatedAt: Date.now() });
-  }, []);
-
-  const removeItem = useCallback(async (itemId: number) => {
-    await db.items.delete(itemId);
-  }, []);
 
   const setItemPacked = useCallback(async (itemId: number, packed: boolean) => {
     const item = await db.items.get(itemId);
@@ -224,7 +198,7 @@ export function usePackingStore() {
     const tripItems = await db.items.where('tripId').equals(tripId).toArray();
     await Promise.all(
       tripItems.map((item, idx) =>
-        item.id ? db.items.update(item.id, { packed: false, slotIndex: idx }) : Promise.resolve(),
+        db.items.update(item.id, { packed: false, slotIndex: idx }),
       ),
     );
     await db.trips.update(tripId, { isCompleted: false, updatedAt: Date.now() });
@@ -240,16 +214,14 @@ export function usePackingStore() {
 
   return {
     initialized,
+    hasExistingTrips,
     prefs,
     trips,
     activeTrip,
     items,
-    setActiveTrip,
     createTrip,
+    syncTripItems,
     updateTripStyle,
-    deleteTrip,
-    addItem,
-    removeItem,
     setItemPacked,
     unpackAll,
     toggleSound,

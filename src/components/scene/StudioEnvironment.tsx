@@ -1,43 +1,64 @@
+import { useEffect, useState } from 'react';
 import { ContactShadows, Environment, Lightformer } from '@react-three/drei';
-import type { SuitcasePhase, SuitcaseSizeId } from '../../types';
+import type { AppScreen, SuitcasePhase, SuitcaseSizeId } from '../../types';
 
 interface StudioEnvironmentProps {
+  screen: AppScreen;
   phase: SuitcasePhase;
   sizeId: SuitcaseSizeId;
   isDraggingItem: boolean;
+  isDraggingZipper: boolean;
 }
 
 /**
- * Pure/eggshell Apple studio lighting rig & luminous procedural HDRI environment.
- * - Uses an enveloping #E9ECF1 studio dome inside <Environment> so metallic anodized
- *   aluminum reflects soft studio light instead of pitch-black voids.
- * - Throttles <ContactShadows> to sleep at 0 GPU cost when idle (mobile battery friendly)
- *   and re-renders smoothly during animations or drag interactions.
+ * Pure/eggshell Apple keynote studio lighting rig with sculpted negative-fill flags
+ * so anodized aluminum & Matte Obsidian maintain crisp physical edge contrast against #FAFAFC.
+ * Keeps a single persistent <ContactShadows> render target (zero GPU realloc thrash)
+ * and wakes cleanly for transitions, dragging, and hero yaw.
  */
 export function StudioEnvironment({
+  screen,
   phase,
   sizeId,
   isDraggingItem,
+  isDraggingZipper,
 }: StudioEnvironmentProps) {
+  const [transitionActive, setTransitionActive] = useState(true);
+
+  // Brief shadow refresh window whenever screen, phase, or suitcase size changes (no remount!)
+  useEffect(() => {
+    setTransitionActive(true);
+    const id = window.setTimeout(() => setTransitionActive(false), 650);
+    return () => window.clearTimeout(id);
+  }, [screen, phase, sizeId]);
+
   const isAnimating =
+    transitionActive ||
+    screen !== 'packing' ||
     phase === 'closing_lid' ||
-    phase === 'zipping' ||
     phase === 'reopening' ||
     phase === 'settling' ||
-    isDraggingItem;
+    phase === 'completed' ||
+    isDraggingItem ||
+    isDraggingZipper;
+
+  const isClosedHero =
+    screen === 'setup_style' ||
+    screen === 'setup_color' ||
+    phase === 'completed' ||
+    phase === 'ready_to_zip';
 
   return (
     <>
       <color attach="background" args={['#FAFAFC']} />
       <fog attach="fog" args={['#FAFAFC', 15, 30]} />
 
-      {/* Crisp pure studio sky + soft eggshell floor bounce */}
-      <hemisphereLight args={['#FFFFFF', '#F0F1F5', 0.82]} />
+      <hemisphereLight args={['#FFFFFF', '#E6E8EE', 0.72]} />
 
-      {/* Key overhead-front studio softbox casting soft shadows into the cavity */}
+      {/* Key studio softbox — crisp cavity & item depth shadows */}
       <directionalLight
         position={[3.4, 6.8, 4.4]}
-        intensity={1.48}
+        intensity={1.52}
         color="#FFFDFB"
         castShadow
         shadow-mapSize={[2048, 2048]}
@@ -52,100 +73,93 @@ export function StudioEnvironment({
         shadow-radius={4.5}
       />
 
-      {/* Cool sculpted rim light from back-left to separate light shell contours from studio white */}
-      <directionalLight
-        position={[-4.6, 4.2, -2.6]}
-        intensity={0.62}
-        color="#EDF2FF"
-      />
+      <directionalLight position={[-4.6, 4.2, -2.6]} intensity={0.54} color="#E9F0FF" />
+      <directionalLight position={[-2.2, 2.8, 5.0]} intensity={0.44} color="#FFFBF6" />
 
-      {/* Balanced front-left fill card illuminating twill interior & hardware cleanly */}
-      <directionalLight
-        position={[-2.2, 3.0, 5.0]}
-        intensity={0.56}
-        color="#FFFBF6"
-      />
-
-      {/* Luminous offline studio HDRI: zero pitch-black voids between softboxes! */}
+      {/* Sculpted offline Apple studio HDRI with intentional negative-fill flags for rich metallic & matte edge definition */}
       <Environment resolution={256} frames={1}>
-        <color attach="background" args={['#E7E9EF']} />
-
-        {/* Overhead cyclorama canopy */}
+        <color attach="background" args={['#D8DCE4']} />
+        {/* Overhead cyclorama softbox */}
         <Lightformer
           form="rect"
-          intensity={2.1}
+          intensity={2.2}
           color="#FFFFFF"
           position={[0, 6.5, 0.8]}
           rotation={[Math.PI / 2, 0, 0]}
-          scale={[14, 9, 1]}
+          scale={[13, 8.5, 1]}
         />
-        {/* Broad left softbox carving smooth continuous sheen along curved corners & ribs */}
+        {/* Left cool specular strip */}
         <Lightformer
           form="rect"
           intensity={1.85}
-          color="#F7F9FF"
-          position={[-6.5, 3.2, 2.2]}
+          color="#F5F8FF"
+          position={[-6.5, 3.6, 2.2]}
           rotation={[0, Math.PI / 2.2, 0]}
-          scale={[8, 7.5, 1]}
+          scale={[7, 6.5, 1]}
         />
-        {/* Broad right warm fill reflector */}
+        {/* Right warm key strip */}
         <Lightformer
           form="rect"
           intensity={1.55}
           color="#FFFBF5"
-          position={[6.5, 3.0, 2.4]}
+          position={[6.5, 3.4, 2.4]}
           rotation={[0, -Math.PI / 2.2, 0]}
-          scale={[8, 6.5, 1]}
+          scale={[7, 5.5, 1]}
         />
-        {/* Gentle front studio diffuser keeping top & bottom shell faces tonally unified */}
+        {/* Front fill softbox */}
         <Lightformer
           form="rect"
-          intensity={1.35}
+          intensity={1.15}
           color="#FFFFFF"
-          position={[0, 2.6, 7.2]}
+          position={[0, 2.8, 7.2]}
           rotation={[0, Math.PI, 0]}
-          scale={[12, 5.5, 1]}
+          scale={[11, 4.5, 1]}
         />
-        {/* Subtle horizon contrast card for authentic brushed-aluminum depth without dark streaks */}
+        {/* Negative-fill studio flags (black cards) for crisp product bevel contrast & true Obsidian depth */}
         <Lightformer
           form="rect"
-          intensity={0.55}
-          color="#9DA2AE"
-          position={[0, 0.4, -7]}
+          intensity={1}
+          color="#1D2028"
+          position={[0, 0.3, -7]}
           rotation={[0, 0, 0]}
-          scale={[14, 2.0, 1]}
+          scale={[16, 3.2, 1]}
         />
-        {/* Pure studio floor reflection bounce */}
         <Lightformer
           form="rect"
-          intensity={1.4}
-          color="#F5F5F8"
+          intensity={1}
+          color="#23262F"
+          position={[-7.2, 0.4, -1.5]}
+          rotation={[0, Math.PI / 2, 0]}
+          scale={[8, 2.8, 1]}
+        />
+        <Lightformer
+          form="rect"
+          intensity={1}
+          color="#23262F"
+          position={[7.2, 0.4, -1.5]}
+          rotation={[0, -Math.PI / 2, 0]}
+          scale={[8, 2.8, 1]}
+        />
+        {/* Soft studio floor bounce */}
+        <Lightformer
+          form="rect"
+          intensity={1.15}
+          color="#ECEEF2"
           position={[0, -4.5, 0]}
           rotation={[-Math.PI / 2, 0, 0]}
           scale={[18, 18, 1]}
         />
       </Environment>
 
-      {/* Subtle directional shadow catcher behind ContactShadows */}
-      <mesh
-        rotation={[-Math.PI / 2, 0, 0]}
-        position={[0, -0.004, 0]}
-        receiveShadow
-      >
-        <planeGeometry args={[36, 36]} />
-        <shadowMaterial transparent opacity={0.07} color="#1B1D24" />
-      </mesh>
-
-      {/* Grounded studio contact shadow: re-bakes on state/size transitions, sleeps when idle */}
+      {/* Single persistent soft studio ContactShadows (no key remounting, no harsh shadowMaterial wedge!) */}
       <ContactShadows
-        key={`${phase}-${sizeId}`}
         position={[0, 0.002, 0]}
-        opacity={phase === 'completed' ? 0.46 : 0.36}
-        scale={6.4}
-        blur={phase === 'completed' ? 1.85 : 2.15}
-        far={1.9}
+        opacity={isClosedHero ? 0.5 : 0.44}
+        scale={6.6}
+        blur={isClosedHero ? 1.8 : 2.05}
+        far={2.1}
         resolution={256}
-        color="#171921"
+        color="#15171F"
         frames={isAnimating ? Infinity : 2}
       />
     </>
