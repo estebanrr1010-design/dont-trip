@@ -1,164 +1,117 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
   <defs>
-    <!-- Light Mode 3D Glossy Studio Background -->
-    <linearGradient id="bg-light" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0%" stop-color="#FFFFFF" />
-      <stop offset="52%" stop-color="#EEF1F8" />
-      <stop offset="100%" stop-color="#D7DDEA" />
-    </linearGradient>
-    <!-- Dark Mode 3D iOS 18 Obsidian Glass Background -->
-    <linearGradient id="bg-dark" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0%" stop-color="#282C38" />
-      <stop offset="48%" stop-color="#171922" />
-      <stop offset="100%" stop-color="#0B0C11" />
-    </linearGradient>
-    <radialGradient id="glow-dark" cx="50%" cy="46%" r="52%">
-      <stop offset="0%" stop-color="#3B82F6" stop-opacity="0.34" />
-      <stop offset="100%" stop-color="#3B82F6" stop-opacity="0" />
-    </radialGradient>
-
-    <!-- Sculpted 3D Metallic/Gloss Cobalt Suitcase Shell -->
-    <linearGradient id="case-light" x1="0.12" y1="0" x2="0.88" y2="1">
-      <stop offset="0%" stop-color="#4B91FF" />
-      <stop offset="38%" stop-color="#2563EB" />
-      <stop offset="78%" stop-color="#1B47B0" />
-      <stop offset="100%" stop-color="#13317C" />
-    </linearGradient>
-    <linearGradient id="case-dark" x1="0.12" y1="0" x2="0.88" y2="1">
+    <!-- Sculpted 3D Glossy Electric-Cobalt Suitcase Shell (high contrast on Light, Dark & Tinted iOS glass!) -->
+    <linearGradient id="case-3d" x1="0.1" y1="0" x2="0.9" y2="1">
       <stop offset="0%" stop-color="#60A5FA" />
-      <stop offset="34%" stop-color="#2563EB" />
-      <stop offset="76%" stop-color="#1D4ED8" />
-      <stop offset="100%" stop-color="#172554" />
+      <stop offset="32%" stop-color="#2563EB" />
+      <stop offset="74%" stop-color="#1D4ED8" />
+      <stop offset="100%" stop-color="#133185" />
     </linearGradient>
 
     <!-- 3D Liquid Glass Top Specular Gloss Arc -->
     <linearGradient id="gloss-arc" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.62" />
-      <stop offset="55%" stop-color="#FFFFFF" stop-opacity="0.18" />
-      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0" />
-    </linearGradient>
-    <linearGradient id="backdrop-gloss" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.45" />
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.72" />
+      <stop offset="52%" stop-color="#FFFFFF" stop-opacity="0.22" />
       <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0" />
     </linearGradient>
 
-    <!-- Brushed Chrome Handle Gradient -->
+    <!-- Brushed Titanium Handle (crisp 3D contrast on BOTH Light White & Dark Obsidian backdrops!) -->
     <linearGradient id="chrome" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0%" stop-color="#F8FAFC" />
-      <stop offset="45%" stop-color="#CBD5E1" />
-      <stop offset="100%" stop-color="#64748B" />
+      <stop offset="0%" stop-color="#94A3B8" />
+      <stop offset="42%" stop-color="#64748B" />
+      <stop offset="100%" stop-color="#334155" />
+    </linearGradient>
+
+    <linearGradient id="chrome-gleam" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#CBD5E1" stop-opacity="0.65" />
+      <stop offset="50%" stop-color="#F8FAFC" stop-opacity="0.92" />
+      <stop offset="100%" stop-color="#CBD5E1" stop-opacity="0.65" />
     </linearGradient>
 
     <!-- 3D Beveled Rib Gradient -->
     <linearGradient id="rib-fill" x1="0" y1="0" x2="1" y2="0">
-      <stop offset="0%" stop-color="#0F2563" stop-opacity="0.52" />
-      <stop offset="42%" stop-color="#93C5FD" stop-opacity="0.46" />
-      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0.2" />
+      <stop offset="0%" stop-color="#0F2563" stop-opacity="0.54" />
+      <stop offset="44%" stop-color="#93C5FD" stop-opacity="0.52" />
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0.26" />
     </linearGradient>
 
-    <!-- Soft Layered 3D Contact Shadow -->
-    <filter id="case-shadow" x="-20%" y="-20%" width="140%" height="150%">
-      <feDropShadow dx="0" dy="18" stdDeviation="18" flood-color="#0F172A" flood-opacity="0.28" />
-      <feDropShadow dx="0" dy="6" stdDeviation="6" flood-color="#0F172A" flood-opacity="0.18" />
-    </filter>
+    <linearGradient id="rim-glow" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.88" />
+      <stop offset="55%" stop-color="#93C5FD" stop-opacity="0.48" />
+      <stop offset="100%" stop-color="#BFDBFE" stop-opacity="0.7" />
+    </linearGradient>
 
     <clipPath id="case-clip">
-      <rect x="118" y="152" width="276" height="248" rx="56" />
-    </clipPath>
-    <clipPath id="icon-clip">
-      <rect x="0" y="0" width="512" height="512" rx="112" />
+      <rect x="92" y="148" width="328" height="274" rx="64" />
     </clipPath>
   </defs>
 
-  <style>
-    .bg-l { opacity: 1; }
-    .bg-d { opacity: 0; }
-    .case-body { fill: url(#case-light); }
-    .rim-stroke { stroke: rgba(255,255,255,0.75); }
-    @media (prefers-color-scheme: dark) {
-      .bg-l { opacity: 0; }
-      .bg-d { opacity: 1; }
-      .case-body { fill: url(#case-dark); }
-      .rim-stroke { stroke: rgba(147,197,253,0.42); }
-    }
-  </style>
+  <!-- 100% Transparent Canvas around the Sculpted 3D Glossy Foreground Suitcase so iOS 18+
+       automatically adapts Light Glass, Dark Obsidian Glass, and Tinted Home Screen Icons! -->
+  <g>
+    <!-- Brushed Metallic Telescopic Arched Handle -->
+    <path
+      d="M186 156 V108 C186 84 205 66 228 66 H284 C307 66 326 84 326 108 V156"
+      fill="none"
+      stroke="url(#chrome)"
+      stroke-width="28"
+      stroke-linecap="round"
+      stroke-linejoin="round"
+    />
+    <path
+      d="M186 144 V108 C186 84 205 66 228 66 H284 C307 66 326 84 326 108 V144"
+      fill="none"
+      stroke="url(#chrome-gleam)"
+      stroke-width="10"
+      stroke-linecap="round"
+      stroke-linejoin="round"
+    />
 
-  <g clip-path="url(#icon-clip)">
-    <!-- Adaptive Light / Dark 3D Studio Backdrop -->
-    <rect class="bg-l" width="512" height="512" fill="url(#bg-light)" />
-    <rect class="bg-d" width="512" height="512" fill="url(#bg-dark)" />
-    <rect class="bg-d" width="512" height="512" fill="url(#glow-dark)" />
+    <!-- Metallic Spinner Wheels (crisp medium-slate + silver hub for Dark & Light visibility) -->
+    <rect x="142" y="408" width="44" height="36" rx="16" fill="#475569" />
+    <rect x="326" y="408" width="44" height="36" rx="16" fill="#475569" />
+    <rect x="154" y="418" width="20" height="14" rx="7" fill="#E2E8F0" />
+    <rect x="338" y="418" width="20" height="14" rx="7" fill="#E2E8F0" />
 
-    <!-- Subtle top liquid-glass sheen on the app icon canvas -->
-    <ellipse cx="256" cy="40" rx="310" ry="150" fill="url(#backdrop-gloss)" opacity="0.5" />
+    <!-- Main 3D Rounded Hard-Shell Body -->
+    <rect x="92" y="148" width="328" height="274" rx="64" fill="url(#case-3d)" />
 
-    <!-- Sculpted 3D Suitcase Assembly -->
-    <g filter="url(#case-shadow)">
-      <!-- Brushed Metallic Telescopic Arched Handle -->
-      <path
-        d="M196 158 V116 C196 96 212 80 232 80 H280 C300 80 316 96 316 116 V158"
-        fill="none"
-        stroke="url(#chrome)"
-        stroke-width="24"
-        stroke-linecap="round"
-        stroke-linejoin="round"
-      />
-      <path
-        d="M206 142 V116 C206 102 218 91 232 91 H280 C294 91 306 102 306 116 V142"
-        fill="none"
-        stroke="#FFFFFF"
-        stroke-opacity="0.65"
-        stroke-width="4"
-        stroke-linecap="round"
-      />
+    <g clip-path="url(#case-clip)">
+      <!-- Curved 3D iPhone Glass Specular Dome Reflection -->
+      <ellipse cx="256" cy="142" rx="224" ry="132" fill="url(#gloss-arc)" />
 
-      <!-- Recessed Spinner Wheels -->
-      <rect x="160" y="388" width="38" height="32" rx="14" fill="#1E293B" />
-      <rect x="314" y="388" width="38" height="32" rx="14" fill="#1E293B" />
-      <rect x="170" y="396" width="18" height="12" rx="6" fill="#94A3B8" opacity="0.65" />
-      <rect x="324" y="396" width="18" height="12" rx="6" fill="#94A3B8" opacity="0.65" />
+      <!-- Three Sculpted 3D Vertical Polycarbonate Ribs -->
+      <rect x="158" y="192" width="28" height="186" rx="14" fill="url(#rib-fill)" />
+      <rect x="242" y="192" width="28" height="186" rx="14" fill="url(#rib-fill)" />
+      <rect x="326" y="192" width="28" height="186" rx="14" fill="url(#rib-fill)" />
 
-      <!-- Main 3D Rounded Hard-Shell Body -->
-      <rect class="case-body" x="118" y="152" width="276" height="248" rx="56" />
+      <!-- Crisp metallic edge highlight lines on ribs -->
+      <rect x="170" y="196" width="5" height="178" rx="2.5" fill="#FFFFFF" opacity="0.38" />
+      <rect x="254" y="196" width="5" height="178" rx="2.5" fill="#FFFFFF" opacity="0.38" />
+      <rect x="338" y="196" width="5" height="178" rx="2.5" fill="#FFFFFF" opacity="0.38" />
 
-      <!-- Glossy 3D Specular Glass Top Sweep & Architectural Ribs clipped cleanly inside shell -->
-      <g clip-path="url(#case-clip)">
-        <!-- Curved 3D iPhone Glass Specular Dome Reflection -->
-        <ellipse cx="256" cy="145" rx="190" ry="118" fill="url(#gloss-arc)" />
+      <!-- Horizontal satin chrome center zipper gleam -->
+      <rect x="92" y="278" width="328" height="14" fill="#0F172A" opacity="0.3" />
+      <rect x="92" y="282" width="328" height="3.5" fill="#F1F5F9" opacity="0.65" />
 
-        <!-- Three Sculpted 3D Vertical Polycarbonate Ribs -->
-        <rect x="174" y="192" width="24" height="168" rx="12" fill="url(#rib-fill)" />
-        <rect x="244" y="192" width="24" height="168" rx="12" fill="url(#rib-fill)" />
-        <rect x="314" y="192" width="24" height="168" rx="12" fill="url(#rib-fill)" />
+      <!-- Vivid Crimson Zipper Pull Charm -->
+      <rect x="364" y="262" width="32" height="48" rx="10" fill="#EF233C" />
+      <rect x="371" y="269" width="18" height="16" rx="5" fill="#FFFFFF" opacity="0.52" />
 
-        <!-- Crisp metallic edge highlight lines on ribs -->
-        <rect x="184" y="196" width="4" height="160" rx="2" fill="#FFFFFF" opacity="0.32" />
-        <rect x="254" y="196" width="4" height="160" rx="2" fill="#FFFFFF" opacity="0.32" />
-        <rect x="324" y="196" width="4" height="160" rx="2" fill="#FFFFFF" opacity="0.32" />
-
-        <!-- Horizontal satin chrome center zipper gleam -->
-        <rect x="118" y="270" width="276" height="12" fill="#0F172A" opacity="0.28" />
-        <rect x="118" y="273" width="276" height="3" fill="#E2E8F0" opacity="0.52" />
-
-        <!-- Subtle warm crimson corner luggage tag accent -->
-        <rect x="348" y="256" width="26" height="40" rx="8" fill="#EF4444" />
-        <rect x="353" y="261" width="16" height="14" rx="4" fill="#FFFFFF" opacity="0.45" />
-
-        <!-- Bottom ambient bounce rim -->
-        <ellipse cx="256" cy="404" rx="140" ry="26" fill="#93C5FD" opacity="0.3" />
-      </g>
-
-      <!-- Crisp 3D Inner Specular Glass Rim Bevel -->
-      <rect
-        x="120"
-        y="154"
-        width="272"
-        height="244"
-        rx="54"
-        fill="none"
-        class="rim-stroke"
-        stroke-width="3.5"
-      />
+      <!-- Luminous Bottom Bounce Rim -->
+      <ellipse cx="256" cy="426" rx="168" ry="30" fill="#93C5FD" opacity="0.36" />
     </g>
+
+    <!-- Crisp Luminous 3D Specular Glass Rim Bevel (pops cleanly on Dark, Light, & Tinted glass!) -->
+    <rect
+      x="94"
+      y="150"
+      width="324"
+      height="270"
+      rx="62"
+      fill="none"
+      stroke="url(#rim-glow)"
+      stroke-width="4.5"
+    />
   </g>
 </svg>

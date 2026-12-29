@@ -1,36 +1,40 @@
 import { useEffect, useRef } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
 import * as THREE from 'three';
+import { getGalleryLayoutMetrics } from '../../engine/packingLayout';
 import type { AppScreen, SuitcasePhase, SuitcaseSizeId } from '../../types';
 
 interface CameraControllerProps {
   screen: AppScreen;
   phase: SuitcasePhase;
   sizeId: SuitcaseSizeId;
+  unpackedCount: number;
   isDraggingItem: boolean;
-  isDraggingZipper: boolean;
+  zipProgressRef: React.MutableRefObject<number>;
 }
 
 const _desiredPos = new THREE.Vector3();
 const _desiredTarget = new THREE.Vector3();
-const _currentTarget = new THREE.Vector3(0, 0.9, 0);
+const _currentTarget = new THREE.Vector3(0, 1.1, 0);
 
 /**
  * Locked, museum-grade Apple studio camera controller.
  * - ZERO free 3D orbiting/panning/zooming.
- * - Setup screens (`setup_style`, `setup_color`): clean studio perspective framing the live
- *   3D side-swiping carousel rail with clear margins on desktop and bold center framing on mobile.
- * - Packing (`open`): suitcase sits anchored at the BOTTOM while colorful 3D items float cleanly ABOVE.
- * - Slide-to-Zip (`ready_to_zip`): intimate MACRO close-up directly onto the gleaming front zipper
- *   track & pull tab so sliding the zipper closed feels bold, up-close, and tactile!
- * - Completed (`completed`): iconic closed-case hero showcase above the completion card.
+ * - Packing (`open`): lowers the open suitcase snugly toward the bottom of the screen so ALL
+ *   floating items (even 8, 12, 16+) sit clearly visible in the spacious white upper gallery!
+ * - Confirmation (`confirm_close`): showcases the neatly packed open suitcase right above the
+ *   "Ready to close your suitcase?" prompt.
+ * - Macro Close-Up Closing Zip (`closing_lid` -> `zipping`): zooms tightly onto the gleaming front
+ *   zipper seam and smoothly pans left-to-right tracking the moving pull as teeth interlock shut!
+ * - Completed (`completed`): pulls back smoothly into the closed-case hero showcase.
  */
 export function CameraController({
   screen,
   phase,
   sizeId,
+  unpackedCount,
   isDraggingItem,
-  isDraggingZipper,
+  zipProgressRef,
 }: CameraControllerProps) {
   const { camera, size } = useThree();
   const initializedRef = useRef(false);
@@ -39,9 +43,9 @@ export function CameraController({
   const isPortrait = aspect < 0.85;
 
   const computeFraming = (t: number) => {
-    const breathAmp = isDraggingItem || isDraggingZipper ? 0 : 1;
-    const breathX = Math.sin(t * 0.4) * 0.026 * breathAmp;
-    const breathY = Math.cos(t * 0.32) * 0.014 * breathAmp;
+    const breathAmp = isDraggingItem || phase === 'zipping' || phase === 'closing_lid' ? 0 : 1;
+    const breathX = Math.sin(t * 0.4) * 0.022 * breathAmp;
+    const breathY = Math.cos(t * 0.32) * 0.012 * breathAmp;
 
     const vFovRad = THREE.MathUtils.degToRad(35);
     const tanHalfV = Math.tan(vFovRad / 2);
@@ -71,15 +75,30 @@ export function CameraController({
       return;
     }
 
-    // 2. Main Packing Screen — Suitcase sits boldly at the BOTTOM, items float in white space ABOVE!
-    if (phase === 'open' || phase === 'settling') {
-      const neededW = (isPortrait ? 2.52 : 3.55) * sizeBoost;
-      const neededH = (isPortrait ? 3.45 : 3.15) * sizeBoost;
-      const dist = Math.max(5.45 * sizeBoost, neededW / (2 * tanHalfH), neededH / (2 * tanHalfV));
+    // 2. Main Packing Screen — Lowered Suitcase + Full Multi-Row Item Gallery Above!
+    if (phase === 'open') {
+      const metrics = getGalleryLayoutMetrics(Math.max(1, unpackedCount), isPortrait);
+      const extraRows = Math.max(0, metrics.rows - (isPortrait ? 2 : 1));
 
-      const az = isPortrait ? 0.06 : 0.11;
-      const el = isPortrait ? 0.6 : 0.56;
-      _desiredTarget.set(0, isPortrait ? 1.14 : 1.04, -0.04);
+      // Lower the suitcase cleanly toward the bottom edge without clipping behind the bottom counter pill!
+      const targetY = isPortrait
+        ? 1.36 + extraRows * 0.24
+        : 1.06 + extraRows * 0.16;
+
+      const gallerySpanH = (metrics.topRowY + 0.52) - (-0.25);
+      const neededW = Math.max(
+        (isPortrait ? 2.58 : 3.55) * sizeBoost,
+        metrics.spreadXMax + (isPortrait ? 0.92 : 1.05),
+      );
+      const neededH = Math.max(
+        (isPortrait ? 3.58 : 3.35) * sizeBoost,
+        gallerySpanH * (isPortrait ? 1.15 : 1.18),
+      );
+      const dist = Math.max(5.55 * sizeBoost, neededW / (2 * tanHalfH), neededH / (2 * tanHalfV));
+
+      const az = isPortrait ? 0.05 : 0.09;
+      const el = isPortrait ? 0.56 : 0.52;
+      _desiredTarget.set(0, targetY, -0.06);
       _desiredPos.set(
         _desiredTarget.x + Math.sin(az) * Math.cos(el) * dist + breathX,
         _desiredTarget.y + Math.sin(el) * dist + breathY,
@@ -88,14 +107,14 @@ export function CameraController({
       return;
     }
 
-    // 3a. Lid Closing & Reopening transition framing
-    if (phase === 'closing_lid' || phase === 'reopening') {
-      const neededW = 2.85 * sizeBoost;
-      const neededH = (isPortrait ? 2.45 : 2.05) * sizeBoost;
-      const dist = Math.max(3.85 * sizeBoost, neededW / (2 * tanHalfH), neededH / (2 * tanHalfV));
-      const az = 0.12;
-      const el = isPortrait ? 0.42 : 0.39;
-      _desiredTarget.set(0, isPortrait ? 0.3 : 0.36, 0.12);
+    // 3. Ready-to-Close Confirmation Prompt — showcase the packed open suitcase cleanly above the card
+    if (phase === 'confirm_close') {
+      const neededW = (isPortrait ? 2.75 : 3.35) * sizeBoost;
+      const neededH = (isPortrait ? 2.95 : 2.5) * sizeBoost;
+      const dist = Math.max(4.6 * sizeBoost, neededW / (2 * tanHalfH), neededH / (2 * tanHalfV));
+      const az = 0.08;
+      const el = isPortrait ? 0.64 : 0.6;
+      _desiredTarget.set(0, isPortrait ? -0.18 : -0.08, 0.04);
       _desiredPos.set(
         _desiredTarget.x + Math.sin(az) * Math.cos(el) * dist + breathX,
         _desiredTarget.y + Math.sin(el) * dist + breathY,
@@ -104,25 +123,58 @@ export function CameraController({
       return;
     }
 
-    // 3b. INTIMATE MACRO CLOSE-UP FOR PHYSICAL SLIDE-TO-ZIP!
-    // Brings the front metallic zipper track, parted teeth, pull tab & handle dramatically close
-    // while keeping crisp side breathing room on narrow 390px mobile!
-    if (phase === 'ready_to_zip') {
-      const neededW = (isPortrait ? 2.62 : 2.38) * sizeBoost;
-      const neededH = (isPortrait ? 2.05 : 1.52) * sizeBoost;
-      const dist = Math.max(3.0 * sizeBoost, neededW / (2 * tanHalfH), neededH / (2 * tanHalfV));
-      const az = 0.05;
-      const el = isPortrait ? 0.34 : 0.28;
-      _desiredTarget.set(0, isPortrait ? 0.36 : 0.41, 0.38);
+    // 4a. Lid Closing (zooms in toward macro close-up while lid hinges shut!)
+    if (phase === 'closing_lid') {
+      const neededW = (isPortrait ? 2.65 : 2.45) * sizeBoost;
+      const neededH = (isPortrait ? 2.2 : 1.7) * sizeBoost;
+      const dist = Math.max(3.15 * sizeBoost, neededW / (2 * tanHalfH), neededH / (2 * tanHalfV));
+      const az = -0.08;
+      const el = isPortrait ? 0.34 : 0.3;
+      _desiredTarget.set(-0.28, 0.44, 0.48);
       _desiredPos.set(
-        _desiredTarget.x + Math.sin(az) * Math.cos(el) * dist + breathX,
-        _desiredTarget.y + Math.sin(el) * dist + breathY,
+        _desiredTarget.x + Math.sin(az) * Math.cos(el) * dist,
+        _desiredTarget.y + Math.sin(el) * dist,
         _desiredTarget.z + Math.cos(az) * Math.cos(el) * dist,
       );
       return;
     }
 
-    // 4. Completed ("Packed & Ready") Hero Showcase floating cleanly above bottom overlay
+    // 4b. DRAMATIC MACRO CLOSE-UP CLOSING ZIP ANIMATION!
+    // Tracks tightly along the gleaming metallic zipper pull as teeth interlock shut left -> right!
+    if (phase === 'zipping') {
+      const zip = THREE.MathUtils.clamp(zipProgressRef.current, 0, 1);
+      const trackX = THREE.MathUtils.lerp(-0.52, 0.52, zip);
+      const neededW = (isPortrait ? 1.28 : 1.82) * sizeBoost;
+      const neededH = (isPortrait ? 1.32 : 1.16) * sizeBoost;
+      const dist = Math.max((isPortrait ? 1.88 : 2.12) * sizeBoost, neededW / (2 * tanHalfH), neededH / (2 * tanHalfV));
+      const az = THREE.MathUtils.lerp(-0.14, 0.14, zip);
+      const el = isPortrait ? 0.26 : 0.24;
+      _desiredTarget.set(trackX, 0.44, 0.62);
+      _desiredPos.set(
+        _desiredTarget.x + Math.sin(az) * Math.cos(el) * dist,
+        _desiredTarget.y + Math.sin(el) * dist,
+        _desiredTarget.z + Math.cos(az) * Math.cos(el) * dist,
+      );
+      return;
+    }
+
+    // 4c. Reopening transition
+    if (phase === 'reopening') {
+      const neededW = 3.0 * sizeBoost;
+      const neededH = (isPortrait ? 2.65 : 2.2) * sizeBoost;
+      const dist = Math.max(4.1 * sizeBoost, neededW / (2 * tanHalfH), neededH / (2 * tanHalfV));
+      const az = 0.14;
+      const el = isPortrait ? 0.46 : 0.42;
+      _desiredTarget.set(0, 0.35, 0.06);
+      _desiredPos.set(
+        _desiredTarget.x + Math.sin(az) * Math.cos(el) * dist,
+        _desiredTarget.y + Math.sin(el) * dist,
+        _desiredTarget.z + Math.cos(az) * Math.cos(el) * dist,
+      );
+      return;
+    }
+
+    // 5. Completed ("Packed & Ready") Hero Showcase floating cleanly above bottom overlay
     const neededW = 3.15 * sizeBoost;
     const neededH = (isPortrait ? 2.95 : 2.38) * sizeBoost;
     const dist = Math.max(4.45 * sizeBoost, neededW / (2 * tanHalfH), neededH / (2 * tanHalfV));
@@ -151,7 +203,7 @@ export function CameraController({
     const dt = Math.min(delta, 0.05);
     computeFraming(state.clock.elapsedTime);
 
-    const speed = isDraggingZipper ? 1.5 : 4.2;
+    const speed = phase === 'zipping' ? 5.8 : 4.2;
     const factor = 1 - Math.exp(-speed * dt);
 
     camera.position.lerp(_desiredPos, factor);

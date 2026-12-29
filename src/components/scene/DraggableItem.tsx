@@ -93,9 +93,9 @@ export function DraggableItem({
     prevPackedRef.current = item.packed;
   }, [item.packed]);
 
-  // Abort active drag cleanly if phase transitions away from 'open' (and release pointer capture)
+  // Abort active drag cleanly if phase transitions away from 'open' or 'confirm_close'
   useEffect(() => {
-    if (phase !== 'open' && draggingRef.current) {
+    if (phase !== 'open' && phase !== 'confirm_close' && draggingRef.current) {
       const pid = activePointerIdRef.current;
       draggingRef.current = false;
       activePointerIdRef.current = null;
@@ -136,7 +136,7 @@ export function DraggableItem({
 
   const handlePointerDown = useCallback(
     (e: ThreeEvent<PointerEvent>) => {
-      if (phase !== 'open') return;
+      if (phase !== 'open' && phase !== 'confirm_close') return;
       e.stopPropagation();
 
       if (item.packed) {
@@ -380,10 +380,10 @@ export function DraggableItem({
       group.rotation.z = THREE.MathUtils.lerp(group.rotation.z, packedSlot.rotation[2], settleRate);
 
       const closedCompact =
-        phase === 'completed' || phase === 'ready_to_zip' || phase === 'closing_lid';
+        phase === 'completed' || phase === 'zipping' || phase === 'closing_lid';
       const targetS = closedCompact
         ? packedSlot.scale * 0.82
-        : hoveredRef.current && phase === 'open'
+        : hoveredRef.current && (phase === 'open' || phase === 'confirm_close')
           ? packedSlot.scale * 1.06
           : packedSlot.scale;
       _targetScale.setScalar(targetS);
@@ -400,8 +400,8 @@ export function DraggableItem({
       const springRate = 1 - Math.exp(-9.5 * dt);
       group.position.lerp(_targetPos, springRate);
 
-      const breatheY = Math.sin(t * 0.85 + hoverSlot.bobPhase) * 0.08;
-      const breatheX = Math.cos(t * 0.7 + hoverSlot.bobPhase) * 0.03;
+      const breatheY = Math.sin(t * 0.85 + hoverSlot.bobPhase) * 0.06;
+      const breatheX = Math.cos(t * 0.7 + hoverSlot.bobPhase) * 0.025;
       group.rotation.x = THREE.MathUtils.lerp(
         group.rotation.x,
         hoverSlot.rotation[0] + breatheX,
@@ -418,26 +418,26 @@ export function DraggableItem({
         springRate,
       );
 
-      _targetScale.setScalar(hoveredRef.current ? 1.08 : 1.0);
+      _targetScale.setScalar((hoveredRef.current ? 1.08 : 1.0) * hoverSlot.scale);
       group.scale.lerp(_targetScale, 1 - Math.exp(-14 * dt));
     }
 
     // Project 3D anchor to 2D viewport coordinates with depth sorting + discoverable unpack cue
+    const canInteract = phase === 'open' || phase === 'confirm_close';
     const showUnpackedPill =
-      !item.packed && phase === 'open' && (!isAnyDragging || draggingRef.current);
+      !item.packed && canInteract && (!isAnyDragging || draggingRef.current);
     const showPackedHoverPill =
-      item.packed && hoveredRef.current && phase === 'open' && !isAnyDragging;
+      item.packed && hoveredRef.current && canInteract && !isAnyDragging;
 
     if ((showUnpackedPill || showPackedHoverPill) && labelBridgeRef.current) {
       // Project each item's exact per-category base + crisp screen-space pixel padding
-      // so pills NEVER clip onto the bottom of Passport, Camera, Headphones, or Linen Shirt!
-      const bottomExtent = CATEGORY_BOTTOM_OFFSET[item.category] ?? 0.14;
+      const bottomExtent = (CATEGORY_BOTTOM_OFFSET[item.category] ?? 0.14) * hoverSlot.scale;
       const anchorOffsetY = showPackedHoverPill ? 0.18 : -bottomExtent;
       _projVec.set(group.position.x, group.position.y + anchorOffsetY, group.position.z);
       _projVec.project(camera);
       const sx = (_projVec.x * 0.5 + 0.5) * size.width;
       const sy =
-        (-_projVec.y * 0.5 + 0.5) * size.height + (showPackedHoverPill ? -18 : 16);
+        (-_projVec.y * 0.5 + 0.5) * size.height + (showPackedHoverPill ? -18 : 14);
       const inFront = _projVec.z < 1;
 
       const mode = showPackedHoverPill
@@ -495,6 +495,7 @@ export function DraggableItem({
             category={item.category}
             label={item.label}
             castShadow={shouldCastShadow}
+            receiveShadow={item.packed}
           />
         }
       />

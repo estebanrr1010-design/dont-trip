@@ -27,15 +27,19 @@ import type { AppScreen, SuitcaseColorId, SuitcaseSizeId } from '../../types';
 interface SetupFlowProps {
   screen: AppScreen;
   canDismissToPacking: boolean;
+  tripCount: number;
   editingItemsOnly: boolean;
+  tripName: string;
   sizeId: SuitcaseSizeId;
   colorId: SuitcaseColorId;
   selectedItems: string[];
   carouselDragSlotsRef: React.MutableRefObject<number>;
+  onTripNameChange: (name: string) => void;
   onStepSize: (next: SuitcaseSizeId) => void;
   onStepColor: (next: SuitcaseColorId) => void;
   onToggleItem: (label: string) => void;
   onAddCustomItem: (label: string) => void;
+  onOpenTrips: () => void;
   onNext: () => void;
   onBack: () => void;
   onDismiss: () => void;
@@ -51,15 +55,19 @@ interface SetupFlowProps {
 export function SetupFlow({
   screen,
   canDismissToPacking,
+  tripCount,
   editingItemsOnly,
+  tripName,
   sizeId,
   colorId,
   selectedItems,
   carouselDragSlotsRef,
+  onTripNameChange,
   onStepSize,
   onStepColor,
   onToggleItem,
   onAddCustomItem,
+  onOpenTrips,
   onNext,
   onBack,
   onDismiss,
@@ -319,7 +327,17 @@ export function SetupFlow({
             Tap items to pack or add anything else.
           </p>
 
-          <form onSubmit={submitCustom} className="mt-3 flex items-center gap-2">
+          {!editingItemsOnly && (
+            <input
+              type="text"
+              value={tripName}
+              onChange={(e) => onTripNameChange(e.target.value)}
+              placeholder="Trip name (e.g. Kyoto Weekend)"
+              className="mt-2.5 min-h-[40px] w-full rounded-2xl bg-white px-4 text-[13.5px] font-medium text-[#1D1D1F] placeholder:font-normal placeholder:text-[#A1A1A6] shadow-[0_0_0_0.5px_rgba(0,0,0,0.09)] focus:outline-none focus:ring-2 focus:ring-[#1D1D1F]/15"
+            />
+          )}
+
+          <form onSubmit={submitCustom} className="mt-2 flex items-center gap-2">
             <input
               type="text"
               value={customDraft}
@@ -460,7 +478,20 @@ export function SetupFlow({
 
         <StepDots active={stepIndex} />
 
-        <div className="w-10" aria-hidden="true" />
+        {tripCount > 0 ? (
+          <button
+            type="button"
+            onClick={onOpenTrips}
+            className="liquid-glass pointer-events-auto flex h-9 items-center gap-1.5 rounded-full px-3 text-[12.5px] font-medium text-[#1D1D1F] transition-colors hover:bg-white/95 active:scale-95"
+          >
+            <span>Trips</span>
+            <span className="flex h-4 min-w-[16px] items-center justify-center rounded-full bg-black/[0.08] px-1 text-[10.5px] font-semibold tabular-nums">
+              {tripCount}
+            </span>
+          </button>
+        ) : (
+          <div className="w-10" aria-hidden="true" />
+        )}
       </div>
 
       {/* Serene Centered Prompt Title */}

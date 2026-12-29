@@ -41,9 +41,9 @@ export type AppScreen =
 
 export type SuitcasePhase =
   | 'open'
-  | 'settling'
+  | 'confirm_close'
   | 'closing_lid'
-  | 'ready_to_zip'
+  | 'zipping'
   | 'completed'
   | 'reopening';
 

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
-import { RoundedBox } from '@react-three/drei';
 import * as THREE from 'three';
+import { CleanRoundedBox as RoundedBox } from './CleanRoundedBox';
 import {
   SUITCASE_DIMS,
   SUITCASE_FINISHES,
@@ -10,7 +10,7 @@ import {
   createRoundedRectShape,
 } from '../../engine/suitcaseConfig';
 import { getScannedPbrLibrary } from '../../engine/pbrTextures';
-import { ZipperSystem, type ZipperBadgePosition } from './ZipperSystem';
+import { ZipperSystem } from './ZipperSystem';
 import type { AppScreen, SuitcaseColorId, SuitcasePhase, SuitcaseSizeId } from '../../types';
 
 interface SuitcaseModelProps {
@@ -21,22 +21,18 @@ interface SuitcaseModelProps {
   dropZoneActive: boolean;
   /** Live [0 = open/hidden off-stage, 1 = seated closed flush] */
   lidClosedFactorRef: React.MutableRefObject<number>;
-  /** Live [0 = unzipped at left front corner, 1 = physically zipped locked] */
+  /** Live [0 = unzipped at left front corner, 1 = zipped locked] */
   zipProgressRef: React.MutableRefObject<number>;
   /** When rendered on the live 3D side-swipe Setup carousel rail */
   carouselRail?: {
     slotIndex: number;
     currentPosRef: React.MutableRefObject<number>;
   };
-  onZipperBadgeUpdate?: (pos: ZipperBadgePosition) => void;
-  onZipDraggingChange?: (dragging: boolean) => void;
-  onZipProgressReport?: (progress: number) => void;
-  onZipCompleted?: () => void;
 }
 
-const _normalScaleSubtle = new THREE.Vector2(0.24, 0.24);
-const _normalScaleFabric = new THREE.Vector2(0.36, 0.36);
-const _normalScaleLeather = new THREE.Vector2(0.38, 0.38);
+const _normalScaleSubtle = new THREE.Vector2(0.36, 0.36);
+const _normalScaleFabric = new THREE.Vector2(0.65, 0.65);
+const _normalScaleLeather = new THREE.Vector2(0.75, 0.75);
 const _targetScaleVec = new THREE.Vector3();
 
 const CAROUSEL_SPACING = 6.1;
@@ -60,10 +56,6 @@ export function SuitcaseModel({
   lidClosedFactorRef,
   zipProgressRef,
   carouselRail,
-  onZipperBadgeUpdate,
-  onZipDraggingChange,
-  onZipProgressReport,
-  onZipCompleted,
 }: SuitcaseModelProps) {
   const finish = SUITCASE_FINISHES[colorId];
   const styleSpec = SUITCASE_SIZES[sizeId];
@@ -454,11 +446,12 @@ export function SuitcaseModel({
 
   const leatherStrapMaterialProps = useMemo(
     () => ({
-      color: '#D8B494',
+      color: '#F2CA9E',
       map: pbr.brownLeatherDiff,
       normalMap: pbr.brownLeatherNor,
       normalScale: _normalScaleLeather,
-      roughness: 0.64,
+      roughnessMap: pbr.brownLeatherRough,
+      roughness: 0.72,
       metalness: 0.04,
       envMapIntensity: 0.85,
     }),
@@ -917,7 +910,7 @@ export function SuitcaseModel({
       </group>
 
       {/* ================================================================
-          INTERACTIVE PHYSICAL ZIPPER SYSTEM
+          CHOREOGRAPHED MACRO METALLIC ZIPPER SYSTEM
       ================================================================ */}
       <ZipperSystem
         finish={finish}
@@ -925,10 +918,6 @@ export function SuitcaseModel({
         phase={isInteractiveCase && screen === 'packing' ? phase : 'completed'}
         zipProgressRef={zipProgressRef}
         lidClosedFactorRef={lidClosedFactorRef}
-        onZipperBadgeUpdate={onZipperBadgeUpdate}
-        onZipDraggingChange={onZipDraggingChange}
-        onZipProgressReport={onZipProgressReport}
-        onZipCompleted={onZipCompleted}
       />
 
       {/* ================================================================

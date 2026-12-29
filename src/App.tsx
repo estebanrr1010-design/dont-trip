@@ -3,7 +3,9 @@ import { SuitcaseScene } from './components/scene/SuitcaseScene';
 import { SetupFlow } from './components/ui/SetupFlow';
 import { PackingMinimalHud } from './components/ui/PackingMinimalHud';
 import { CompletionOverlay } from './components/ui/CompletionOverlay';
+import { TripsSheet } from './components/ui/TripsSheet';
 import { usePackingStore } from './db/usePackingStore';
+import { SUITCASE_SIZES } from './engine/suitcaseConfig';
 import type {
   AppScreen,
   SuitcaseColorId,
@@ -24,9 +26,13 @@ export default function App() {
     initialized,
     hasExistingTrips,
     prefs,
+    trips,
     activeTrip,
     items,
+    allTripItems,
     createTrip,
+    selectTrip,
+    deleteTrip,
     syncTripItems,
     updateTripStyle,
     setItemPacked,
@@ -36,16 +42,17 @@ export default function App() {
 
   const [screen, setScreen] = useState<AppScreen>('setup_style');
   const [editingItemsOnly, setEditingItemsOnly] = useState(false);
+  const [tripsOpen, setTripsOpen] = useState(false);
 
-  // Interactive Setup draft state (drives the live 3D side-swiping rail during Screens 1 & 2!)
+  // Interactive Setup draft state
+  const [draftTripName, setDraftTripName] = useState('');
   const [draftSize, setDraftSize] = useState<SuitcaseSizeId>('hardshell');
   const [draftColor, setDraftColor] = useState<SuitcaseColorId>('red');
   const [draftItems, setDraftItems] = useState<string[]>(DEFAULT_SELECTED_ITEMS);
 
-  // Packing & physical zip state
+  // Packing & choreographed macro close-up zip state
   const [phase, setPhase] = useState<SuitcasePhase>('open');
   const [isDraggingItem, setIsDraggingItem] = useState(false);
-  const [isDraggingZipper, setIsDraggingZipper] = useState(false);
   const [zipProgress, setZipProgress] = useState(0);
 
   const bootedRef = useRef(false);
@@ -54,7 +61,7 @@ export default function App() {
   const hadUnpackedOnTripRef = useRef(false);
   const pendingUnpackAfterReopenRef = useRef(false);
 
-  // On initial launch: returning users resume their saved trip; first-time users start on Screen 1!
+  // Returning users resume their saved trip; first-time users start on Screen 1
   useEffect(() => {
     if (!initialized || bootedRef.current) return;
     bootedRef.current = true;
@@ -67,7 +74,7 @@ export default function App() {
     }
   }, [initialized, hasExistingTrips, activeTrip]);
 
-  // Synchronize packing phase cleanly when switching to a newly created trip
+  // Sync phase when switching between trips in My Trips or creating a new trip
   useEffect(() => {
     if (!activeTrip?.id) return;
     if (syncedTripIdRef.current !== activeTrip.id) {
@@ -79,7 +86,7 @@ export default function App() {
     }
   }, [activeTrip?.id, activeTrip?.isCompleted]);
 
-  // When the user packs the FINAL item -> settle briefly -> lid closes -> user physically zips!
+  // When the user packs the FINAL item -> pause briefly for settle -> show "Are you ready to close the suitcase?" prompt!
   useEffect(() => {
     if (screen !== 'packing' || !activeTrip?.id || items.length === 0) return;
     if (items[0].tripId !== activeTrip.id) return;
@@ -87,13 +94,20 @@ export default function App() {
     const unpackedCount = items.filter((item) => !item.packed).length;
     if (unpackedCount > 0) {
       hadUnpackedOnTripRef.current = true;
+      if (phase === 'confirm_close') {
+        setPhase('open');
+      }
       return;
     }
 
     if (hadUnpackedOnTripRef.current && phase === 'open') {
       hadUnpackedOnTripRef.current = false;
-      setPhase('settling');
+      const timer = window.setTimeout(() => {
+        setPhase('confirm_close');
+      }, 360);
+      return () => window.clearTimeout(timer);
     }
+    return undefined;
   }, [screen, items, activeTrip?.id, phase]);
 
   const handlePhaseChange = useCallback(
@@ -112,7 +126,6 @@ export default function App() {
     [activeTrip?.id, updateTripStyle, unpackAll],
   );
 
-  // Setup carousel handlers
   const handleStepSize = useCallback((next: SuitcaseSizeId) => {
     setDraftSize(next);
   }, []);
@@ -139,7 +152,9 @@ export default function App() {
   }, []);
 
   const handleStartNewSetup = useCallback(() => {
+    setTripsOpen(false);
     setEditingItemsOnly(false);
+    setDraftTripName('');
     setDraftSize(activeTrip?.suitcaseSize ?? 'hardshell');
     setDraftColor(activeTrip?.suitcaseColor ?? 'red');
     setDraftItems([...DEFAULT_SELECTED_ITEMS]);
@@ -160,8 +175,9 @@ export default function App() {
       return;
     }
 
+    const fallbackName = `Trip ${trips.length + 1} · ${SUITCASE_SIZES[draftSize].name}`;
     await createTrip({
-      name: 'My Trip',
+      name: draftTripName.trim() || fallbackName,
       suitcaseColor: draftColor,
       suitcaseSize: draftSize,
       itemLabels: draftItems,
@@ -174,10 +190,36 @@ export default function App() {
     activeTrip?.id,
     syncTripItems,
     draftItems,
-    createTrip,
-    draftColor,
+    trips.length,
     draftSize,
+    createTrip,
+    draftTripName,
+    draftColor,
   ]);
+
+  const handleSelectSavedTrip = useCallback(
+    async (tripId: number) => {
+      const target = trips.find((t) => t.id === tripId);
+      await selectTrip(tripId);
+      if (target) {
+        syncedTripIdRef.current = target.id;
+        setPhase(target.isCompleted ? 'completed' : 'open');
+        setZipProgress(target.isCompleted ? 1 : 0);
+        hadUnpackedOnTripRef.current = false;
+      }
+      setTripsOpen(false);
+      setEditingItemsOnly(false);
+      setScreen('packing');
+    },
+    [trips, selectTrip],
+  );
+
+  const handleDeleteSavedTrip = useCallback(
+    async (tripId: number) => {
+      await deleteTrip(tripId);
+    },
+    [deleteTrip],
+  );
 
   const handlePackItem = useCallback(
     (itemId: number) => {
@@ -193,10 +235,19 @@ export default function App() {
     [setItemPacked],
   );
 
-  const handleCloseToZip = useCallback(() => {
-    if (phase !== 'open') return;
+  const handleConfirmCloseAndZip = useCallback(() => {
     setZipProgress(0);
     setPhase('closing_lid');
+  }, []);
+
+  const handleDeclineClose = useCallback(() => {
+    setPhase('open');
+  }, []);
+
+  const handleOpenConfirmPrompt = useCallback(() => {
+    if (phase === 'open') {
+      setPhase('confirm_close');
+    }
   }, [phase]);
 
   const handleReopen = useCallback(() => {
@@ -209,7 +260,7 @@ export default function App() {
 
   const handleUnpackAll = useCallback(() => {
     if (!activeTrip?.id) return;
-    if (phase === 'completed' || phase === 'ready_to_zip') {
+    if (phase === 'completed') {
       pendingUnpackAfterReopenRef.current = true;
       void updateTripStyle(activeTrip.id, { isCompleted: false });
       setPhase('reopening');
@@ -218,7 +269,6 @@ export default function App() {
     }
   }, [activeTrip?.id, phase, updateTripStyle, unpackAll]);
 
-  // Display draft style live during Setup Screens 1 & 2, or active trip during Packing!
   const displayedColor =
     screen === 'packing' ? (activeTrip?.suitcaseColor ?? draftColor) : draftColor;
   const displayedSize =
@@ -226,7 +276,7 @@ export default function App() {
 
   return (
     <main className="relative h-full w-full overflow-hidden bg-[#FAFAFC]">
-      {/* Full-bleed Locked 3D Studio Stage (NO free 3D camera orbiting!) */}
+      {/* Full-bleed Locked 3D Studio Stage (AgX color vibrancy + zero flicker!) */}
       <SuitcaseScene
         screen={screen}
         colorId={displayedColor}
@@ -239,7 +289,6 @@ export default function App() {
         onUnpackItem={handleUnpackItem}
         onDraggingItemChange={setIsDraggingItem}
         onZipProgressChange={setZipProgress}
-        onZipDraggingChange={setIsDraggingZipper}
       />
 
       {/* Interactive Minimalist Multi-Screen Setup Flow (Suitcase -> Color -> Items) */}
@@ -247,15 +296,19 @@ export default function App() {
         <SetupFlow
           screen={screen}
           canDismissToPacking={activeTrip !== null}
+          tripCount={trips.length}
           editingItemsOnly={editingItemsOnly}
+          tripName={draftTripName}
           sizeId={draftSize}
           colorId={draftColor}
           selectedItems={draftItems}
           carouselDragSlotsRef={carouselDragSlotsRef}
+          onTripNameChange={setDraftTripName}
           onStepSize={handleStepSize}
           onStepColor={handleStepColor}
           onToggleItem={handleToggleDraftItem}
           onAddCustomItem={handleAddCustomDraftItem}
+          onOpenTrips={() => setTripsOpen(true)}
           onNext={() => {
             if (screen === 'setup_style') setScreen('setup_color');
             else if (screen === 'setup_color') setScreen('setup_items');
@@ -272,25 +325,28 @@ export default function App() {
         />
       )}
 
-      {/* Decluttered Main Packing Stage Chrome & Physical Zip Guide */}
+      {/* Decluttered Main Packing Stage Chrome + "Ready to close?" Prompt + Macro Zip Bar */}
       {initialized && screen === 'packing' && (
         <PackingMinimalHud
+          tripName={activeTrip?.name ?? 'Trips'}
+          tripCount={trips.length}
           items={items}
           phase={phase}
           soundEnabled={prefs.soundEnabled}
           hasDraggedBefore={prefs.hasDraggedBefore}
           isDraggingItem={isDraggingItem}
           zipProgress={zipProgress}
-          isDraggingZipper={isDraggingZipper}
+          onOpenTrips={() => setTripsOpen(true)}
           onStartNewSetup={handleStartNewSetup}
           onEditItems={handleEditCurrentItems}
           onToggleSound={() => void toggleSound()}
-          onCloseToZip={handleCloseToZip}
-          onReopen={handleReopen}
+          onConfirmClose={handleConfirmCloseAndZip}
+          onDeclineClose={handleDeclineClose}
+          onOpenConfirmPrompt={handleOpenConfirmPrompt}
         />
       )}
 
-      {/* Understated Packed & Ready Screen (fades in ONLY after user physically zips closed!) */}
+      {/* Understated Packed & Ready Screen (fades in after macro close-up zip completes!) */}
       {initialized && screen === 'packing' && (
         <CompletionOverlay
           itemCount={items.length}
@@ -298,6 +354,20 @@ export default function App() {
           onReopen={handleReopen}
           onUnpackAll={handleUnpackAll}
           onNewSuitcase={handleStartNewSetup}
+        />
+      )}
+
+      {/* Saved Trips History & Packed Suitcase Review Sheet */}
+      {initialized && (
+        <TripsSheet
+          open={tripsOpen}
+          trips={trips}
+          activeTripId={activeTrip?.id ?? null}
+          allTripItems={allTripItems}
+          onSelectTrip={(id) => void handleSelectSavedTrip(id)}
+          onDeleteTrip={(id) => void handleDeleteSavedTrip(id)}
+          onStartNewTrip={handleStartNewSetup}
+          onClose={() => setTripsOpen(false)}
         />
       )}
     </main>

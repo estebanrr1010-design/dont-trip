@@ -1,20 +1,23 @@
 import * as THREE from 'three';
 
 export interface ScannedPbrLibrary {
-  // Real photogrammetry CC0 Poly Haven scans (pre-filtered 512px for zero WebGL mipmap flicker!)
+  // Real 768px 3-channel CC0 photogrammetry Poly Haven scans (Albedo + OpenGL Normal + Roughness)
   leatherDiff: THREE.Texture;
   leatherNor: THREE.Texture;
   leatherRough: THREE.Texture;
   brownLeatherDiff: THREE.Texture;
   brownLeatherNor: THREE.Texture;
+  brownLeatherRough: THREE.Texture;
   linenDiff: THREE.Texture;
   linenNor: THREE.Texture;
   linenRough: THREE.Texture;
   denimDiff: THREE.Texture;
   denimNor: THREE.Texture;
+  denimRough: THREE.Texture;
+  suedeDiff: THREE.Texture;
   suedeNor: THREE.Texture;
+  knitDiff: THREE.Texture;
   knitNor: THREE.Texture;
-  // Soft clean alpha mask for interior mesh pocket
   meshDividerAlpha: THREE.CanvasTexture;
 }
 
@@ -32,11 +35,10 @@ function loadPbrMap(
   tex.wrapS = THREE.RepeatWrapping;
   tex.wrapT = THREE.RepeatWrapping;
   tex.repeat.set(repeatX, repeatY);
-  // Trilinear mipmapping + moderate anisotropy eliminates sub-pixel flicker/moiré on retina & mobile GPUs!
   tex.generateMipmaps = true;
   tex.minFilter = THREE.LinearMipmapLinearFilter;
   tex.magFilter = THREE.LinearFilter;
-  tex.anisotropy = 4;
+  tex.anisotropy = 8;
   tex.colorSpace = isColor ? THREE.SRGBColorSpace : THREE.NoColorSpace;
   tex.needsUpdate = true;
   return tex;
@@ -72,27 +74,30 @@ function createSoftMeshAlpha(): THREE.CanvasTexture {
 }
 
 /**
- * Loads & caches real CC0 photogrammetry PBR surface scans (OpenGL tangent-space Normal maps,
- * Roughness maps, and Albedo maps) bundled locally in `public/textures/pbr/`.
- * Replaces noisy high-frequency procedural bump maps to deliver photorealistic surfaces
- * with ZERO specular shimmer or texture flickering on mobile & desktop WebGL.
+ * Loads & caches full 3-channel 768px CC0 photogrammetry PBR surface scans
+ * (Albedo + OpenGL tangent-space Normal + Roughness) bundled offline in `public/textures/pbr/`.
+ * Paired with CleanRoundedBox's normalized [0..1] UVs for razor-sharp, flicker-free material realism!
  */
 export function getScannedPbrLibrary(): ScannedPbrLibrary {
   if (cachedLibrary) return cachedLibrary;
 
   cachedLibrary = {
-    leatherDiff: loadPbrMap('leather_diff.jpg', 1.5, 1.5, true),
-    leatherNor: loadPbrMap('leather_nor.jpg', 1.5, 1.5, false),
-    leatherRough: loadPbrMap('leather_rough.jpg', 1.5, 1.5, false),
-    brownLeatherDiff: loadPbrMap('brown_leather_diff.jpg', 1.5, 1.5, true),
-    brownLeatherNor: loadPbrMap('brown_leather_nor.jpg', 1.5, 1.5, false),
-    linenDiff: loadPbrMap('linen_diff.jpg', 2.0, 2.0, true),
-    linenNor: loadPbrMap('linen_nor.jpg', 2.0, 2.0, false),
-    linenRough: loadPbrMap('linen_rough.jpg', 2.0, 2.0, false),
-    denimDiff: loadPbrMap('denim_diff.jpg', 1.8, 1.8, true),
-    denimNor: loadPbrMap('denim_nor.jpg', 1.8, 1.8, false),
+    leatherDiff: loadPbrMap('leather_diff.jpg', 1.6, 1.6, true),
+    leatherNor: loadPbrMap('leather_nor.jpg', 1.6, 1.6, false),
+    leatherRough: loadPbrMap('leather_rough.jpg', 1.6, 1.6, false),
+    brownLeatherDiff: loadPbrMap('brown_leather_diff.jpg', 1.4, 1.4, true),
+    brownLeatherNor: loadPbrMap('brown_leather_nor.jpg', 1.4, 1.4, false),
+    brownLeatherRough: loadPbrMap('brown_leather_rough.jpg', 1.4, 1.4, false),
+    linenDiff: loadPbrMap('linen_diff.jpg', 1.8, 1.8, true),
+    linenNor: loadPbrMap('linen_nor.jpg', 1.8, 1.8, false),
+    linenRough: loadPbrMap('linen_rough.jpg', 1.8, 1.8, false),
+    denimDiff: loadPbrMap('denim_diff.jpg', 1.6, 1.6, true),
+    denimNor: loadPbrMap('denim_nor.jpg', 1.6, 1.6, false),
+    denimRough: loadPbrMap('denim_rough.jpg', 1.6, 1.6, false),
+    suedeDiff: loadPbrMap('suede_diff.jpg', 1.8, 1.8, true),
     suedeNor: loadPbrMap('suede_nor.jpg', 1.8, 1.8, false),
-    knitNor: loadPbrMap('knit_nor.jpg', 1.6, 1.6, false),
+    knitDiff: loadPbrMap('knit_diff.jpg', 1.8, 1.8, true),
+    knitNor: loadPbrMap('knit_nor.jpg', 1.8, 1.8, false),
     meshDividerAlpha: createSoftMeshAlpha(),
   };
 

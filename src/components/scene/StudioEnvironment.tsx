@@ -7,25 +7,21 @@ interface StudioEnvironmentProps {
   phase: SuitcasePhase;
   sizeId: SuitcaseSizeId;
   isDraggingItem: boolean;
-  isDraggingZipper: boolean;
 }
 
 /**
  * Pure/eggshell Apple keynote studio lighting rig with sculpted negative-fill flags
- * so anodized aluminum & Matte Obsidian maintain crisp physical edge contrast against #FAFAFC.
- * Keeps a single persistent <ContactShadows> render target (zero GPU realloc thrash)
- * and wakes cleanly for transitions, dragging, and hero yaw.
+ * so vibrant items & suitcases keep crisp physical edge contrast against #FAFAFC.
+ * Keeps a single persistent <ContactShadows> render target (zero GPU realloc thrash).
  */
 export function StudioEnvironment({
   screen,
   phase,
   sizeId,
   isDraggingItem,
-  isDraggingZipper,
 }: StudioEnvironmentProps) {
   const [transitionActive, setTransitionActive] = useState(true);
 
-  // Brief shadow refresh window whenever screen, phase, or suitcase size changes (no remount!)
   useEffect(() => {
     setTransitionActive(true);
     const id = window.setTimeout(() => setTransitionActive(false), 650);
@@ -36,17 +32,16 @@ export function StudioEnvironment({
     transitionActive ||
     screen !== 'packing' ||
     phase === 'closing_lid' ||
+    phase === 'zipping' ||
     phase === 'reopening' ||
-    phase === 'settling' ||
     phase === 'completed' ||
-    isDraggingItem ||
-    isDraggingZipper;
+    isDraggingItem;
 
   const isClosedHero =
     screen === 'setup_style' ||
     screen === 'setup_color' ||
     phase === 'completed' ||
-    phase === 'ready_to_zip';
+    phase === 'zipping';
 
   return (
     <>

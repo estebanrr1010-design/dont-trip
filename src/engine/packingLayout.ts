@@ -4,6 +4,7 @@ import type { AssetCategory } from '../types';
 export interface HoverSlot {
   position: [number, number, number];
   rotation: [number, number, number];
+  scale: number;
   bobPhase: number;
   bobSpeed: number;
   bobAmp: number;
@@ -86,60 +87,111 @@ const CATEGORY_PACKED_POSE: Record<
   token: { halfHeight: 0.022, rot: [-0.12, 0.08, 0], scale: 0.94 },
 };
 
-/**
- * Maximum unpacked items displayed simultaneously in the locked-camera staging tray
- * (remaining items stay queued and glide in smoothly as items get packed — zero off-screen clipping!).
- */
-export function getMaxVisibleUnpacked(isPortrait: boolean): number {
-  return isPortrait ? 6 : 5;
+export interface GalleryLayoutMetrics {
+  rows: number;
+  maxPerRow: number;
+  itemScale: number;
+  rowStepY: number;
+  baseHoverY: number;
+  topRowY: number;
+  spreadXMax: number;
 }
 
 /**
- * Computes spacious, gallery-grade floating hover slots arrayed cleanly in the pure
- * white upper studio space ABOVE the bottom-anchored open suitcase (no cover behind them!).
+ * Computes responsive gallery metrics so ALL unpacked items (even 8, 12, 16+) remain
+ * cleanly visible on screen above the lowered suitcase on both desktop & portrait mobile!
+ */
+export function getGalleryLayoutMetrics(
+  totalUnpacked: number,
+  isPortrait: boolean,
+): GalleryLayoutMetrics {
+  const count = Math.max(1, totalUnpacked);
+
+  if (isPortrait) {
+    const maxPerRow = count <= 6 ? 3 : 4;
+    const rows = Math.ceil(count / maxPerRow);
+    const itemScale = count <= 6 ? 0.94 : count <= 12 ? 0.8 : 0.7;
+    const rowStepY = count <= 6 ? 0.62 : count <= 12 ? 0.59 : 0.5;
+    const baseHoverY = count <= 6 ? 1.54 : 1.48;
+    const spreadXMax = maxPerRow === 3 ? 1.56 : 1.98;
+    return {
+      rows,
+      maxPerRow,
+      itemScale,
+      rowStepY,
+      baseHoverY,
+      topRowY: baseHoverY + (rows - 1) * rowStepY,
+      spreadXMax,
+    };
+  }
+
+  // Desktop / Landscape
+  const maxPerRow = count <= 10 ? 5 : count <= 18 ? 6 : 7;
+  const rows = Math.ceil(count / maxPerRow);
+  const itemScale = count <= 5 ? 1.0 : count <= 10 ? 0.88 : count <= 18 ? 0.78 : 0.68;
+  const rowStepY = count <= 5 ? 0.6 : count <= 10 ? 0.58 : 0.5;
+  const baseHoverY = count <= 5 ? 1.46 : 1.42;
+  const spreadXMax = maxPerRow === 5 ? 2.66 : maxPerRow === 6 ? 3.05 : 3.4;
+
+  return {
+    rows,
+    maxPerRow,
+    itemScale,
+    rowStepY,
+    baseHoverY,
+    topRowY: baseHoverY + (rows - 1) * rowStepY,
+    spreadXMax,
+  };
+}
+
+/**
+ * Computes spacious, gallery-grade floating hover slots showing ALL unpacked items
+ * simultaneously in the expansive studio space ABOVE the lowered open suitcase!
  */
 export function computeHoverSlot(
   unpackedIndex: number,
-  visibleUnpacked: number,
+  totalUnpacked: number,
   isPortrait: boolean,
 ): HoverSlot {
-  const count = Math.max(1, visibleUnpacked);
+  const count = Math.max(1, totalUnpacked);
+  const metrics = getGalleryLayoutMetrics(count, isPortrait);
 
-  const maxPerRow = isPortrait ? 3 : 5;
-  const rowIndex = Math.floor(unpackedIndex / maxPerRow);
-  const indexInRow = unpackedIndex % maxPerRow;
-  const itemsInThisRow = Math.min(maxPerRow, count - rowIndex * maxPerRow);
+  const rowIndex = Math.floor(unpackedIndex / metrics.maxPerRow);
+  const indexInRow = unpackedIndex % metrics.maxPerRow;
+  const itemsInThisRow = Math.min(metrics.maxPerRow, count - rowIndex * metrics.maxPerRow);
 
   const normalized =
     itemsInThisRow === 1 ? 0 : (indexInRow / (itemsInThisRow - 1)) * 2 - 1;
 
-  const spreadX = isPortrait
-    ? Math.min(1.52, (itemsInThisRow - 1) * 0.76)
-    : Math.min(2.62, (itemsInThisRow - 1) * 0.66);
-
+  const colSpacing = isPortrait
+    ? metrics.maxPerRow === 3
+      ? 0.76
+      : 0.65
+    : metrics.maxPerRow === 5
+      ? 0.66
+      : 0.59;
+  const spreadX = Math.min(metrics.spreadXMax, (itemsInThisRow - 1) * colSpacing);
   const x = normalized * (spreadX * 0.5);
 
-  // Poised cleanly in the airy upper half of the screen well above the bottom-anchored suitcase!
-  const baseHoverY = isPortrait ? 1.54 : 1.52;
-  const arcLift = (1 - normalized * normalized) * (isPortrait ? 0.06 : 0.1);
-  const rowOffsetY = rowIndex * (isPortrait ? 0.68 : 0.62);
-  const y = baseHoverY + arcLift + rowOffsetY;
+  const arcLift = (1 - normalized * normalized) * (metrics.rows === 1 ? 0.1 : 0.045);
+  const y = metrics.baseHoverY + arcLift + rowIndex * metrics.rowStepY;
 
   const baseZ = isPortrait ? -0.18 : -0.14;
-  const arcZ = normalized * normalized * 0.1;
-  const rowOffsetZ = rowIndex * -0.2;
+  const arcZ = normalized * normalized * 0.08;
+  const rowOffsetZ = rowIndex * -0.14;
   const z = baseZ + arcZ + rowOffsetZ;
 
-  const rotY = -normalized * 0.2;
+  const rotY = -normalized * 0.16;
   const rotX = 0.2;
-  const rotZ = -normalized * 0.04;
+  const rotZ = -normalized * 0.03;
 
   return {
     position: [x, y, z],
     rotation: [rotX, rotY, rotZ],
+    scale: metrics.itemScale,
     bobPhase: unpackedIndex * 1.18 + rowIndex * 0.7,
-    bobSpeed: 1.25 + (unpackedIndex % 3) * 0.14,
-    bobAmp: 0.038,
+    bobSpeed: 1.15 + (unpackedIndex % 3) * 0.12,
+    bobAmp: 0.03,
   };
 }
 

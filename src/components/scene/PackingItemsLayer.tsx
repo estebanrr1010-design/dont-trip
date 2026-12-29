@@ -1,7 +1,6 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import { useThree } from '@react-three/fiber';
 import { SUITCASE_SIZES } from '../../engine/suitcaseConfig';
-import { getMaxVisibleUnpacked } from '../../engine/packingLayout';
 import { soundEngine } from '../../engine/soundEngine';
 import { DraggableItem } from './DraggableItem';
 import type { ProjectedLabelHandle } from './labelBridge';
@@ -31,38 +30,20 @@ export function PackingItemsLayer({
   const { size } = useThree();
   const isPortrait = size.width / Math.max(1, size.height) < 0.85;
   const sizeScale = SUITCASE_SIZES[sizeId].scale;
-  const maxVisibleUnpacked = getMaxVisibleUnpacked(isPortrait);
 
   const [activeDragId, setActiveDragId] = useState<number | null>(null);
 
-  const { unpackedOrderMap, visibleUnpackedCount, queuedUnpackedIds } = useMemo(() => {
+  // Show ALL unpacked items simultaneously on screen (even 8, 12, 16+) above the lowered suitcase!
+  const { unpackedOrderMap, totalUnpacked } = useMemo(() => {
     const map = new Map<number, number>();
-    const queued: number[] = [];
     let idx = 0;
     for (const item of items) {
       if (!item.packed) {
-        if (idx < maxVisibleUnpacked || item.id === activeDragId) {
-          map.set(item.id, idx++);
-        } else {
-          queued.push(item.id);
-        }
+        map.set(item.id, idx++);
       }
     }
-    return {
-      unpackedOrderMap: map,
-      visibleUnpackedCount: idx,
-      queuedUnpackedIds: queued,
-    };
-  }, [items, maxVisibleUnpacked, activeDragId]);
-
-  // Ensure any queued (not-yet-staged) unpacked items keep their DOM pills hidden
-  useEffect(() => {
-    const bridge = labelBridgeRef.current;
-    if (!bridge) return;
-    for (const id of queuedUnpackedIds) {
-      bridge.update(id, -9999, -9999, 1, false, 'idle', '');
-    }
-  }, [queuedUnpackedIds, labelBridgeRef]);
+    return { unpackedOrderMap: map, totalUnpacked: idx };
+  }, [items]);
 
   const handleDragStart = useCallback(
     (itemId: number) => {
@@ -98,10 +79,6 @@ export function PackingItemsLayer({
   return (
     <group name="packing-items-layer">
       {items.map((item) => {
-        // Render all packed items + staged unpacked tray (guaranteed 100% inside locked frustum!)
-        if (!item.packed && !unpackedOrderMap.has(item.id)) {
-          return null;
-        }
         const unpackedIndex = unpackedOrderMap.get(item.id) ?? 0;
 
         return (
@@ -109,7 +86,7 @@ export function PackingItemsLayer({
             key={item.id}
             item={item}
             unpackedIndex={unpackedIndex}
-            totalUnpacked={visibleUnpackedCount}
+            totalUnpacked={totalUnpacked}
             sizeScale={sizeScale}
             isPortrait={isPortrait}
             phase={phase}

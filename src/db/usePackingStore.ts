@@ -87,6 +87,21 @@ export function usePackingStore() {
     [] as PackingItem[],
   );
 
+  // All items grouped by tripId so the Trips History view can preview packed items for every trip!
+  const allTripItems = useLiveQuery(
+    async (): Promise<Record<number, PackingItem[]>> => {
+      const all = await db.items.orderBy('createdAt').toArray();
+      const grouped: Record<number, PackingItem[]> = {};
+      for (const item of all) {
+        if (!grouped[item.tripId]) grouped[item.tripId] = [];
+        grouped[item.tripId].push(item);
+      }
+      return grouped;
+    },
+    [],
+    {} as Record<number, PackingItem[]>,
+  );
+
   useEffect(() => {
     soundEngine.configure(prefs.soundEnabled, prefs.hapticsEnabled);
   }, [prefs.soundEnabled, prefs.hapticsEnabled]);
@@ -215,6 +230,28 @@ export function usePackingStore() {
     await db.trips.update(tripId, { isCompleted: false, updatedAt: Date.now() });
   }, []);
 
+  const selectTrip = useCallback(async (tripId: number) => {
+    const currentPrefs = (await db.preferences.get('default')) ?? DEFAULT_PREFS;
+    await db.preferences.put({
+      ...currentPrefs,
+      activeTripId: tripId,
+    });
+  }, []);
+
+  const deleteTrip = useCallback(async (tripId: number) => {
+    await db.items.where('tripId').equals(tripId).delete();
+    await db.trips.delete(tripId);
+    const remaining = await db.trips.orderBy('updatedAt').reverse().toArray();
+    const currentPrefs = (await db.preferences.get('default')) ?? DEFAULT_PREFS;
+    const nextActiveId =
+      currentPrefs.activeTripId === tripId ? (remaining[0]?.id ?? null) : currentPrefs.activeTripId;
+    await db.preferences.put({
+      ...currentPrefs,
+      activeTripId: nextActiveId,
+    });
+    setHasExistingTrips(remaining.length > 0);
+  }, []);
+
   const toggleSound = useCallback(async () => {
     const currentPrefs = (await db.preferences.get('default')) ?? DEFAULT_PREFS;
     await db.preferences.put({
@@ -230,7 +267,10 @@ export function usePackingStore() {
     trips,
     activeTrip,
     items,
+    allTripItems,
     createTrip,
+    selectTrip,
+    deleteTrip,
     syncTripItems,
     updateTripStyle,
     setItemPacked,
