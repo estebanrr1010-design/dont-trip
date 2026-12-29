@@ -25,10 +25,10 @@ interface ZipperSystemProps {
   phase: SuitcasePhase;
   zipProgressRef: React.MutableRefObject<number>;
   lidClosedFactorRef: React.MutableRefObject<number>;
-  onZipperBadgeUpdate: (pos: ZipperBadgePosition) => void;
-  onZipDraggingChange: (dragging: boolean) => void;
-  onZipProgressReport: (progress: number) => void;
-  onZipCompleted: () => void;
+  onZipperBadgeUpdate?: (pos: ZipperBadgePosition) => void;
+  onZipDraggingChange?: (dragging: boolean) => void;
+  onZipProgressReport?: (progress: number) => void;
+  onZipCompleted?: () => void;
 }
 
 const TEETH_COUNT = 188;
@@ -132,7 +132,7 @@ export function ZipperSystem({
         draggingRef.current = false;
         activePointerIdRef.current = null;
         setDragging(false);
-        onZipDraggingChange(false);
+        onZipDraggingChange?.(false);
         if (pid !== null) {
           try {
             gl.domElement.releasePointerCapture(pid);
@@ -190,7 +190,7 @@ export function ZipperSystem({
     latchTimerRef.current = window.setTimeout(() => {
       latchTimerRef.current = null;
       soundEngine.playReadyChime();
-      onZipCompleted();
+      onZipCompleted?.();
     }, 160);
   }, [onZipCompleted]);
 
@@ -213,7 +213,7 @@ export function ZipperSystem({
       activePointerIdRef.current = e.pointerId;
       draggingRef.current = true;
       setDragging(true);
-      onZipDraggingChange(true);
+      onZipDraggingChange?.(true);
       soundEngine.playPickup();
 
       try {
@@ -241,7 +241,7 @@ export function ZipperSystem({
       const next = THREE.MathUtils.clamp(raw + grabOffsetProgressRef.current, 0, 1);
 
       zipProgressRef.current = next;
-      onZipProgressReport(next);
+      onZipProgressReport?.(next);
 
       // Fire crisp real-time metallic tooth tick every ~3.5% travel
       const step = Math.floor(next * 28);
@@ -254,12 +254,12 @@ export function ZipperSystem({
       if (next >= 0.92 && !completedLatchRef.current) {
         completedLatchRef.current = true;
         zipProgressRef.current = 1;
-        onZipProgressReport(1);
+        onZipProgressReport?.(1);
         const pid = activePointerIdRef.current;
         draggingRef.current = false;
         activePointerIdRef.current = null;
         setDragging(false);
-        onZipDraggingChange(false);
+        onZipDraggingChange?.(false);
         if (pid !== null) {
           try {
             gl.domElement.releasePointerCapture(pid);
@@ -281,7 +281,7 @@ export function ZipperSystem({
       draggingRef.current = false;
       activePointerIdRef.current = null;
       setDragging(false);
-      onZipDraggingChange(false);
+      onZipDraggingChange?.(false);
       if (pid !== null) {
         try {
           gl.domElement.releasePointerCapture(pid);
@@ -294,7 +294,7 @@ export function ZipperSystem({
       if (zipProgressRef.current >= 0.88 && !completedLatchRef.current) {
         completedLatchRef.current = true;
         zipProgressRef.current = 1;
-        onZipProgressReport(1);
+        onZipProgressReport?.(1);
         soundEngine.playZipLatch();
         scheduleZipCompletion();
       }
@@ -436,10 +436,10 @@ export function ZipperSystem({
         _badgePayload.endX = (_projEnd.x * 0.5 + 0.5) * size.width;
         _badgePayload.endY = (-_projEnd.y * 0.5 + 0.5) * size.height;
         _badgePayload.visible = !draggingRef.current && zip < 0.92;
-        onZipperBadgeUpdate(_badgePayload);
+        onZipperBadgeUpdate?.(_badgePayload);
       } else if (_badgePayload.visible) {
         _badgePayload.visible = false;
-        onZipperBadgeUpdate(_badgePayload);
+        onZipperBadgeUpdate?.(_badgePayload);
       }
 
       const pullScale =
@@ -500,7 +500,9 @@ export function ZipperSystem({
     }
   });
 
-  const pullMetalColor = finish.zipperPullColor;
+  const isTrunk = sizeId === 'trunk';
+  const pullMetalColor = isTrunk ? '#D4AF6A' : finish.zipperPullColor;
+  const teethMetalColor = isTrunk ? '#DFC180' : finish.zipperTeethColor;
 
   return (
     <group name="zipper-system">
@@ -512,7 +514,7 @@ export function ZipperSystem({
         receiveShadow
       >
         <meshStandardMaterial
-          color={finish.zipperTeethColor}
+          color={teethMetalColor}
           metalness={0.9}
           roughness={0.22}
           envMapIntensity={1.25}
@@ -527,7 +529,7 @@ export function ZipperSystem({
         receiveShadow
       >
         <meshStandardMaterial
-          color={finish.zipperTeethColor}
+          color={teethMetalColor}
           metalness={0.9}
           roughness={0.22}
           envMapIntensity={1.25}

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { Canvas, useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 import { soundEngine } from '../../engine/soundEngine';
+import { SUITCASE_FINISH_LIST, SUITCASE_SIZE_LIST } from '../../engine/suitcaseConfig';
 import { StudioEnvironment } from './StudioEnvironment';
 import { SuitcaseModel } from './SuitcaseModel';
 import { PackingItemsLayer } from './PackingItemsLayer';
@@ -22,10 +23,8 @@ export interface SuitcaseSceneProps {
   sizeId: SuitcaseSizeId;
   items: PackingItem[];
   phase: SuitcasePhase;
-  /** Incremented with direction (+1 / -1) to impart a crisp slide spring on carousel swipe */
-  carouselPulse: { id: number; dir: number };
-  /** Live 1:1 pointer swipe offset during Setup carousel drag */
-  carouselDragRef: React.MutableRefObject<number>;
+  /** Live 1:1 normalized swipe drag delta (-1..+1 slots) during Setup carousel drag */
+  carouselDragSlotsRef: React.MutableRefObject<number>;
   onPhaseChange: (nextPhase: SuitcasePhase) => void;
   onPackItem: (itemId: number) => void;
   onUnpackItem: (itemId: number) => void;
@@ -38,6 +37,44 @@ function easeInOutCubic(x: number): number {
   return x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2;
 }
 
+interface CarouselSpringProps {
+  targetIndex: number;
+  dragSlotsRef: React.MutableRefObject<number>;
+  currentPosRef: React.MutableRefObject<number>;
+  resetKey: string;
+}
+
+/** Smoothly springs the live 3D horizontal carousel rail to the active index + live finger drag */
+function CarouselRailSpring({
+  targetIndex,
+  dragSlotsRef,
+  currentPosRef,
+  resetKey,
+}: CarouselSpringProps) {
+  const prevKeyRef = useRef(resetKey);
+
+  useEffect(() => {
+    if (prevKeyRef.current !== resetKey) {
+      prevKeyRef.current = resetKey;
+      currentPosRef.current = targetIndex;
+    }
+  }, [resetKey, targetIndex, currentPosRef]);
+
+  useFrame((_, delta) => {
+    const dt = Math.min(delta, 0.05);
+    const goal = targetIndex + dragSlotsRef.current;
+    // Fast tactile response when finger-dragging, silky critically-damped glide on release
+    const stiffness = Math.abs(dragSlotsRef.current) > 0.001 ? 24 : 9.5;
+    currentPosRef.current = THREE.MathUtils.lerp(
+      currentPosRef.current,
+      goal,
+      1 - Math.exp(-stiffness * dt),
+    );
+  });
+
+  return null;
+}
+
 interface ChoreographerProps {
   screen: AppScreen;
   phase: SuitcasePhase;
@@ -47,14 +84,6 @@ interface ChoreographerProps {
   onZipProgressChange: (progress: number) => void;
 }
 
-/**
- * Deterministic animation choreographer:
- * - Setup screens: lid closed flush (1), zipped (1).
- * - Packing `open`: lid cleanly off-stage (0), unzipped (0).
- * - `settling` -> `closing_lid`: top lid glides smoothly down onto hinges & latches flush,
- *   then hands control to the USER in `ready_to_zip` to physically drag the zipper shut!
- * - `reopening`: smoothly unzips 1 -> 0, then lifts lid cleanly off-stage back to `open`.
- */
 function Choreographer({
   screen,
   phase,
@@ -93,7 +122,6 @@ function Choreographer({
       onZipProgressChange(1);
     } else if (phase === 'reopening') {
       lidClosedFactorRef.current = 1;
-      // Start smoothly from current zipProgress (so reopening from ready_to_zip skips unzipping!)
       reopenStartZipRef.current = THREE.MathUtils.clamp(zipProgressRef.current, 0, 1);
     }
   }, [screen, phase, lidClosedFactorRef, zipProgressRef, onZipProgressChange]);
@@ -145,7 +173,6 @@ function Choreographer({
       return;
     }
 
-    // In `ready_to_zip`, ZipperSystem owns zipProgressRef directly from the user's physical drag!
     if (phase === 'ready_to_zip') {
       lidClosedFactorRef.current = 1;
       return;
@@ -188,8 +215,7 @@ export function SuitcaseScene({
   sizeId,
   items,
   phase,
-  carouselPulse,
-  carouselDragRef,
+  carouselDragSlotsRef,
   onPhaseChange,
   onPackItem,
   onUnpackItem,
@@ -203,17 +229,32 @@ export function SuitcaseScene({
   const zipProgressRef = useRef<number>(
     screen !== 'packing' || phase === 'completed' ? 1 : 0,
   );
-  const carouselOffsetRef = useRef<number>(0);
+  const closedShowcaseLidRef = useRef<number>(1);
+  const closedShowcaseZipRef = useRef<number>(1);
+
+  const activeStyleIndex = Math.max(
+    0,
+    SUITCASE_SIZE_LIST.findIndex((s) => s.id === sizeId),
+  );
+  const activeColorIndex = Math.max(
+    0,
+    SUITCASE_FINISH_LIST.findIndex((c) => c.id === colorId),
+  );
+  const carouselCurrentPosRef = useRef<number>(
+    screen === 'setup_color' ? activeColorIndex : activeStyleIndex,
+  );
+
   const zipperBadgeRef = useRef<HTMLDivElement>(null);
 
-  // Direct zero-RAF DOM transform bridge driven straight from ZipperSystem's useFrame
   const handleZipperBadgeUpdate = useCallback((pos: ZipperBadgePosition) => {
     const el = zipperBadgeRef.current;
     if (!el) return;
     if (pos.visible) {
       el.style.visibility = 'visible';
       el.style.opacity = '1';
-      el.style.transform = `translate3d(${pos.pullX.toFixed(1)}px, ${(pos.pullY - 38).toFixed(1)}px, 0) translate(-50%, -50%)`;
+      // Keep badge comfortably inside viewport edges even in dramatic mobile macro close-up!
+      const clampedX = Math.max(46, Math.min(window.innerWidth - 46, pos.pullX));
+      el.style.transform = `translate3d(${clampedX.toFixed(1)}px, ${(pos.pullY - 40).toFixed(1)}px, 0) translate(-50%, -50%)`;
       el.dataset.pullX = String(Math.round(pos.pullX));
       el.dataset.pullY = String(Math.round(pos.pullY));
       el.dataset.endX = String(Math.round(pos.endX));
@@ -224,7 +265,6 @@ export function SuitcaseScene({
     }
   }, []);
 
-  // Ensure badge hides cleanly whenever leaving packing / ready_to_zip
   useEffect(() => {
     if (screen !== 'packing' || phase !== 'ready_to_zip') {
       const el = zipperBadgeRef.current;
@@ -238,13 +278,6 @@ export function SuitcaseScene({
   const [isDraggingItem, setIsDraggingItem] = useState(false);
   const [isDraggingZipper, setIsDraggingZipper] = useState(false);
   const [dropZoneActive, setDropZoneActive] = useState(false);
-
-  // Trigger smooth horizontal slide spring when swiping styles/colors in setup
-  useEffect(() => {
-    if (carouselPulse.id > 0) {
-      carouselOffsetRef.current = carouselPulse.dir * 0.95;
-    }
-  }, [carouselPulse]);
 
   const labelNodesRef = useRef<Map<number, HTMLDivElement>>(new Map());
   const labelBridgeRef = useRef<ProjectedLabelHandle | null>(null);
@@ -316,6 +349,8 @@ export function SuitcaseScene({
   }, [onPhaseChange]);
 
   const showItems = screen === 'packing';
+  const isStyleCarousel = screen === 'setup_style';
+  const isColorCarousel = screen === 'setup_color';
 
   return (
     <div
@@ -325,7 +360,8 @@ export function SuitcaseScene({
       <Canvas
         shadows
         dpr={[1, 2]}
-        camera={{ fov: 35, near: 0.1, far: 60, position: [1.5, 2.2, 4.4] }}
+        /* Raised near plane from 0.1 -> 0.5 increases WebGL depth-buffer precision 5x (zero Z-fighting!) */
+        camera={{ fov: 35, near: 0.5, far: 45, position: [1.5, 2.2, 4.4] }}
         gl={{
           antialias: true,
           alpha: true,
@@ -352,6 +388,15 @@ export function SuitcaseScene({
           onZipProgressChange={onZipProgressChange}
         />
 
+        {(isStyleCarousel || isColorCarousel) && (
+          <CarouselRailSpring
+            targetIndex={isStyleCarousel ? activeStyleIndex : activeColorIndex}
+            dragSlotsRef={carouselDragSlotsRef}
+            currentPosRef={carouselCurrentPosRef}
+            resetKey={screen}
+          />
+        )}
+
         <CameraController
           screen={screen}
           phase={phase}
@@ -360,21 +405,54 @@ export function SuitcaseScene({
           isDraggingZipper={isDraggingZipper}
         />
 
-        <SuitcaseModel
-          screen={screen}
-          colorId={colorId}
-          sizeId={sizeId}
-          phase={phase}
-          dropZoneActive={dropZoneActive}
-          lidClosedFactorRef={lidClosedFactorRef}
-          zipProgressRef={zipProgressRef}
-          carouselOffsetRef={carouselOffsetRef}
-          carouselDragRef={carouselDragRef}
-          onZipperBadgeUpdate={handleZipperBadgeUpdate}
-          onZipDraggingChange={handleZipDragging}
-          onZipProgressReport={onZipProgressChange}
-          onZipCompleted={handleZipCompleted}
-        />
+        {/* SCREEN 1: Live 3D side-swiping rail of ALL 3 distinct suitcase archetypes! */}
+        {isStyleCarousel &&
+          SUITCASE_SIZE_LIST.map((style, idx) => (
+            <SuitcaseModel
+              key={`rail-style-${style.id}`}
+              screen={screen}
+              colorId={colorId}
+              sizeId={style.id}
+              phase="completed"
+              dropZoneActive={false}
+              lidClosedFactorRef={closedShowcaseLidRef}
+              zipProgressRef={closedShowcaseZipRef}
+              carouselRail={{ slotIndex: idx, currentPosRef: carouselCurrentPosRef }}
+            />
+          ))}
+
+        {/* SCREEN 2: Live 3D side-swiping rail of Red, Blue, and Black finishes! */}
+        {isColorCarousel &&
+          SUITCASE_FINISH_LIST.map((finish, idx) => (
+            <SuitcaseModel
+              key={`rail-color-${finish.id}`}
+              screen={screen}
+              colorId={finish.id}
+              sizeId={sizeId}
+              phase="completed"
+              dropZoneActive={false}
+              lidClosedFactorRef={closedShowcaseLidRef}
+              zipProgressRef={closedShowcaseZipRef}
+              carouselRail={{ slotIndex: idx, currentPosRef: carouselCurrentPosRef }}
+            />
+          ))}
+
+        {/* SCREEN 3 & MAIN PACKING STAGE: Active interactive suitcase */}
+        {!isStyleCarousel && !isColorCarousel && (
+          <SuitcaseModel
+            screen={screen}
+            colorId={colorId}
+            sizeId={sizeId}
+            phase={phase}
+            dropZoneActive={dropZoneActive}
+            lidClosedFactorRef={lidClosedFactorRef}
+            zipProgressRef={zipProgressRef}
+            onZipperBadgeUpdate={handleZipperBadgeUpdate}
+            onZipDraggingChange={handleZipDragging}
+            onZipProgressReport={onZipProgressChange}
+            onZipCompleted={handleZipCompleted}
+          />
+        )}
 
         {showItems && (
           <PackingItemsLayer
@@ -396,12 +474,11 @@ export function SuitcaseScene({
           aria-hidden="true"
           className="pointer-events-none fixed inset-0 z-10 overflow-hidden"
         >
-          {/* Floating tactile "Slide ->" badge hovering right over the 3D brushed-metal zipper pull */}
           <div
             ref={zipperBadgeRef}
             data-zipper-badge="true"
             style={{ opacity: 0, visibility: 'hidden', willChange: 'transform, opacity' }}
-            className="pointer-events-none absolute left-0 top-0 select-none whitespace-nowrap rounded-full bg-[#0071E3] px-3 py-1 text-[11.5px] font-semibold tracking-[-0.01em] text-white shadow-[0_4px_16px_rgba(0,113,227,0.38)]"
+            className="pointer-events-none absolute left-0 top-0 select-none whitespace-nowrap rounded-full bg-[#0071E3] px-3.5 py-1.5 text-[12px] font-semibold tracking-[-0.01em] text-white shadow-[0_6px_18px_rgba(0,113,227,0.42)]"
           >
             Slide →
           </div>

@@ -9,8 +9,8 @@ import {
   createRoundedRectPath,
   createRoundedRectShape,
 } from '../../engine/suitcaseConfig';
-import { getProceduralTextures } from '../../engine/proceduralTextures';
-import { ZipperSystem } from './ZipperSystem';
+import { getScannedPbrLibrary } from '../../engine/pbrTextures';
+import { ZipperSystem, type ZipperBadgePosition } from './ZipperSystem';
 import type { AppScreen, SuitcaseColorId, SuitcasePhase, SuitcaseSizeId } from '../../types';
 
 interface SuitcaseModelProps {
@@ -23,34 +23,33 @@ interface SuitcaseModelProps {
   lidClosedFactorRef: React.MutableRefObject<number>;
   /** Live [0 = unzipped at left front corner, 1 = physically zipped locked] */
   zipProgressRef: React.MutableRefObject<number>;
-  /** Subtle horizontal slide impulse when swiping between styles/colors in setup */
-  carouselOffsetRef: React.MutableRefObject<number>;
-  /** Live 1:1 pointer swipe tracking offset while dragging Setup carousel */
-  carouselDragRef: React.MutableRefObject<number>;
-  onZipperBadgeUpdate: (pos: {
-    pullX: number;
-    pullY: number;
-    endX: number;
-    endY: number;
-    visible: boolean;
-  }) => void;
-  onZipDraggingChange: (dragging: boolean) => void;
-  onZipProgressReport: (progress: number) => void;
-  onZipCompleted: () => void;
+  /** When rendered on the live 3D side-swipe Setup carousel rail */
+  carouselRail?: {
+    slotIndex: number;
+    currentPosRef: React.MutableRefObject<number>;
+  };
+  onZipperBadgeUpdate?: (pos: ZipperBadgePosition) => void;
+  onZipDraggingChange?: (dragging: boolean) => void;
+  onZipProgressReport?: (progress: number) => void;
+  onZipCompleted?: () => void;
 }
 
+const _normalScaleSubtle = new THREE.Vector2(0.24, 0.24);
+const _normalScaleFabric = new THREE.Vector2(0.36, 0.36);
+const _normalScaleLeather = new THREE.Vector2(0.38, 0.38);
+const _targetScaleVec = new THREE.Vector3();
+
+const CAROUSEL_SPACING = 6.1;
+
 /**
- * Photorealistic hard-shell polycarbonate / anodized aluminum clamshell suitcase.
- *
- * Key UX behaviors:
- * - During `packing` (`open` / `settling`), the top lid is tucked cleanly out of sight so the
- *   open bottom tub sits cleanly at the bottom of the screen with pure, uncluttered white studio
- *   space above it for the floating 3D items (zero grey lid wall behind the items!).
- * - When all items land inside (`closing_lid`), the ribbed top lid glides smoothly down onto its
- *   rear hinges and closes flush onto the bottom tub, exposing the parted metallic zipper teeth
- *   and interactive brushed-metal zipper pull for the user to physically slide shut (`ready_to_zip`).
- * - During Setup carousel screens (`setup_style`, `setup_color`), the closed suitcase displays
- *   heroically with smooth horizontal slide-in transitions and subtle sculptural turntable motion.
+ * Three genuinely distinct, flicker-free photogrammetry-textured 3D suitcase archetypes:
+ * 1. `hardshell` ("Hard-Shell"): Architectural grooved clamshell with metallic corner bumpers,
+ *    parallel ribs, emblem plaque, TSA dial lock, and recessed spinner wheels.
+ * 2. `trunk` ("Vintage Trunk"): Heritage leather-cornered expedition trunk with cognac photogrammetry
+ *    leather guards, antique brass rivets, twin buckled leather harness straps, and brass drawbolt clasps.
+ * 3. `softshell` ("Soft Duffel"): Structured ballistic-weave travel pack using real woven fabric PBR
+ *    scans, pillowed top crown, zippered exterior quick-access front pocket, contrast piping welt,
+ *    and stitched leather-wrapped webbing handles.
  */
 export function SuitcaseModel({
   screen,
@@ -60,20 +59,23 @@ export function SuitcaseModel({
   dropZoneActive,
   lidClosedFactorRef,
   zipProgressRef,
-  carouselOffsetRef,
-  carouselDragRef,
+  carouselRail,
   onZipperBadgeUpdate,
   onZipDraggingChange,
   onZipProgressReport,
   onZipCompleted,
 }: SuitcaseModelProps) {
   const finish = SUITCASE_FINISHES[colorId];
-  const sizeSpec = SUITCASE_SIZES[sizeId];
-  const textures = useMemo(() => getProceduralTextures(), []);
+  const styleSpec = SUITCASE_SIZES[sizeId];
+  const pbr = useMemo(() => getScannedPbrLibrary(), []);
 
   const rootRef = useRef<THREE.Group>(null);
   const lidPivotRef = useRef<THREE.Group>(null);
   const rimGlowMatRef = useRef<THREE.MeshStandardMaterial>(null);
+
+  const isHardShell = sizeId === 'hardshell';
+  const isTrunk = sizeId === 'trunk';
+  const isSoftShell = sizeId === 'softshell';
 
   const geometries = useMemo(() => {
     const {
@@ -108,8 +110,8 @@ export function SuitcaseModel({
     });
     wallGeo.rotateX(-Math.PI / 2);
 
-    const sideRibOuter = createRoundedRectShape(W + 0.01, D + 0.01, R + 0.005);
-    sideRibOuter.holes.push(createRoundedRectPath(W - 0.02, D - 0.02, R - 0.01));
+    const sideRibOuter = createRoundedRectShape(W + 0.012, D + 0.012, R + 0.006);
+    sideRibOuter.holes.push(createRoundedRectPath(W - 0.014, D - 0.014, R - 0.007));
     const sideRibGeo = new THREE.ExtrudeGeometry(sideRibOuter, {
       depth: 0.02,
       bevelEnabled: true,
@@ -119,6 +121,19 @@ export function SuitcaseModel({
       curveSegments: 32,
     });
     sideRibGeo.rotateX(-Math.PI / 2);
+
+    // Contrast piping welt ring for Soft Duffel
+    const pipingOuter = createRoundedRectShape(W + 0.02, D + 0.02, R + 0.01);
+    pipingOuter.holes.push(createRoundedRectPath(W - 0.028, D - 0.028, R - 0.014));
+    const pipingGeo = new THREE.ExtrudeGeometry(pipingOuter, {
+      depth: 0.016,
+      bevelEnabled: true,
+      bevelThickness: 0.008,
+      bevelSize: 0.008,
+      bevelSegments: 4,
+      curveSegments: 32,
+    });
+    pipingGeo.rotateX(-Math.PI / 2);
 
     const bezelOuter = createRoundedRectShape(W + 0.008, D + 0.008, R + 0.004);
     bezelOuter.holes.push(
@@ -148,9 +163,9 @@ export function SuitcaseModel({
     });
     zipperBandGeo.rotateX(-Math.PI / 2);
 
-    const innerW = W - 2 * T - 0.012;
-    const innerD = D - 2 * T - 0.012;
-    const innerR = R - T - 0.006;
+    const innerW = W - 2 * T - 0.018;
+    const innerD = D - 2 * T - 0.018;
+    const innerR = R - T - 0.009;
 
     const liningFloorShape = createRoundedRectShape(innerW, innerD, innerR);
     const liningFloorGeo = new THREE.ExtrudeGeometry(liningFloorShape, {
@@ -163,12 +178,12 @@ export function SuitcaseModel({
     });
     liningFloorGeo.rotateX(-Math.PI / 2);
 
-    const liningWallOuter = createRoundedRectShape(innerW + 0.004, innerD + 0.004, innerR + 0.002);
+    const liningWallOuter = createRoundedRectShape(innerW, innerD, innerR);
     liningWallOuter.holes.push(
-      createRoundedRectPath(innerW - 0.022, innerD - 0.022, innerR - 0.011),
+      createRoundedRectPath(innerW - 0.024, innerD - 0.024, innerR - 0.012),
     );
     const liningWallGeo = new THREE.ExtrudeGeometry(liningWallOuter, {
-      depth: H - 0.1,
+      depth: H - 0.105,
       bevelEnabled: true,
       bevelThickness: 0.002,
       bevelSize: 0.002,
@@ -177,8 +192,8 @@ export function SuitcaseModel({
     });
     liningWallGeo.rotateX(-Math.PI / 2);
 
-    const trimOuter = createRoundedRectShape(innerW + 0.016, innerD + 0.016, innerR + 0.008);
-    trimOuter.holes.push(createRoundedRectPath(innerW - 0.028, innerD - 0.028, innerR - 0.014));
+    const trimOuter = createRoundedRectShape(innerW + 0.012, innerD + 0.012, innerR + 0.006);
+    trimOuter.holes.push(createRoundedRectPath(innerW - 0.03, innerD - 0.03, innerR - 0.015));
     const trimRingGeo = new THREE.ExtrudeGeometry(trimOuter, {
       depth: 0.014,
       bevelEnabled: true,
@@ -189,7 +204,7 @@ export function SuitcaseModel({
     });
     trimRingGeo.rotateX(-Math.PI / 2);
 
-    const divOuter = createRoundedRectShape(innerW - 0.032, innerD - 0.032, innerR - 0.016);
+    const divOuter = createRoundedRectShape(innerW - 0.034, innerD - 0.034, innerR - 0.017);
     divOuter.holes.push(
       createRoundedRectPath(innerW - 0.24, innerD - 0.24, Math.max(0.06, innerR - 0.08)),
     );
@@ -204,8 +219,8 @@ export function SuitcaseModel({
     dividerFrameGeo.rotateX(-Math.PI / 2);
 
     const meshWindowShape = createRoundedRectShape(
-      innerW - 0.22,
-      innerD - 0.22,
+      innerW - 0.23,
+      innerD - 0.23,
       Math.max(0.06, innerR - 0.08),
     );
     const meshWindowGeo = new THREE.ShapeGeometry(meshWindowShape, 24);
@@ -223,9 +238,9 @@ export function SuitcaseModel({
     });
     glowRingGeo.rotateX(-Math.PI / 2);
 
-    const ribShape = createRoundedRectShape(0.068, D - 0.2, 0.03);
+    const ribShape = createRoundedRectShape(0.068, D - 0.22, 0.03);
     const ribGeo = new THREE.ExtrudeGeometry(ribShape, {
-      depth: 0.015,
+      depth: 0.016,
       bevelEnabled: true,
       bevelThickness: 0.008,
       bevelSize: 0.008,
@@ -234,9 +249,9 @@ export function SuitcaseModel({
     });
     ribGeo.rotateX(-Math.PI / 2);
 
-    const centerRibShape = createRoundedRectShape(0.068, D - 0.62, 0.03);
+    const centerRibShape = createRoundedRectShape(0.068, D - 0.64, 0.03);
     const centerRibGeo = new THREE.ExtrudeGeometry(centerRibShape, {
-      depth: 0.015,
+      depth: 0.016,
       bevelEnabled: true,
       bevelThickness: 0.008,
       bevelSize: 0.008,
@@ -245,10 +260,23 @@ export function SuitcaseModel({
     });
     centerRibGeo.rotateX(-Math.PI / 2);
 
+    // Pillowed soft top crown for Soft Duffel
+    const softCrownShape = createRoundedRectShape(W - 0.14, D - 0.14, R - 0.04);
+    const softCrownGeo = new THREE.ExtrudeGeometry(softCrownShape, {
+      depth: 0.034,
+      bevelEnabled: true,
+      bevelThickness: 0.038,
+      bevelSize: 0.042,
+      bevelSegments: 6,
+      curveSegments: 24,
+    });
+    softCrownGeo.rotateX(-Math.PI / 2);
+
     return {
       capGeo,
       wallGeo,
       sideRibGeo,
+      pipingGeo,
       rimBezelGeo,
       zipperBandGeo,
       liningFloorGeo,
@@ -259,6 +287,7 @@ export function SuitcaseModel({
       glowRingGeo,
       ribGeo,
       centerRibGeo,
+      softCrownGeo,
     };
   }, []);
 
@@ -273,54 +302,71 @@ export function SuitcaseModel({
     [],
   );
 
-  const targetScale = useMemo(() => new THREE.Vector3(...sizeSpec.scale), [sizeSpec.scale]);
-
   useFrame((state, delta) => {
     const dt = Math.min(delta, 0.05);
-    const isSetupShowcase = screen === 'setup_style' || screen === 'setup_color';
+    const isSetupShowcase =
+      carouselRail !== undefined || screen === 'setup_style' || screen === 'setup_color';
 
     if (rootRef.current) {
-      rootRef.current.scale.lerp(targetScale, Math.min(1, dt * 8));
+      if (carouselRail) {
+        // Continuous 3D side-swiping carousel rail: smoothly position every suitcase along X!
+        const offset = carouselRail.slotIndex - carouselRail.currentPosRef.current;
+        const absOff = Math.abs(offset);
+        rootRef.current.visible = absOff < 1.85;
+        rootRef.current.position.x = offset * CAROUSEL_SPACING;
+        rootRef.current.position.z = -absOff * 0.65;
 
-      // Smooth carousel swipe spring + live 1:1 finger drag feedback during Setup!
-      carouselOffsetRef.current = THREE.MathUtils.lerp(
-        carouselOffsetRef.current,
-        0,
-        1 - Math.exp(-10 * dt),
-      );
-      const liveDrag = isSetupShowcase ? carouselDragRef.current : 0;
-      rootRef.current.position.x = carouselOffsetRef.current + liveDrag;
-
-      // Gentle serene hero yaw during Setup & Completed showcase; dead-straight during packing & zipping
-      if (isSetupShowcase) {
-        const targetYaw = Math.sin(state.clock.elapsedTime * 0.55) * 0.14 + liveDrag * 0.25;
-        rootRef.current.rotation.y = THREE.MathUtils.lerp(
-          rootRef.current.rotation.y,
-          targetYaw,
-          Math.min(1, dt * 4),
+        const focusScale = THREE.MathUtils.clamp(1 - absOff * 0.14, 0.82, 1);
+        _targetScaleVec.set(
+          styleSpec.scale[0] * focusScale,
+          styleSpec.scale[1] * focusScale,
+          styleSpec.scale[2] * focusScale,
         );
-      } else if (phase === 'completed') {
-        const targetYaw = Math.sin(state.clock.elapsedTime * 0.4) * 0.1;
+        rootRef.current.scale.lerp(_targetScaleVec, Math.min(1, dt * 12));
+
+        const gentleYaw =
+          Math.sin(state.clock.elapsedTime * 0.52 + carouselRail.slotIndex * 0.7) * 0.12 -
+          offset * 0.22;
         rootRef.current.rotation.y = THREE.MathUtils.lerp(
           rootRef.current.rotation.y,
-          targetYaw,
-          Math.min(1, dt * 2.5),
+          gentleYaw,
+          Math.min(1, dt * 8),
         );
       } else {
-        rootRef.current.rotation.y = THREE.MathUtils.lerp(
-          rootRef.current.rotation.y,
+        _targetScaleVec.set(...styleSpec.scale);
+        rootRef.current.scale.lerp(_targetScaleVec, Math.min(1, dt * 8));
+        rootRef.current.position.x = THREE.MathUtils.lerp(
+          rootRef.current.position.x,
           0,
-          Math.min(1, dt * 6),
+          1 - Math.exp(-10 * dt),
         );
+        rootRef.current.position.z = THREE.MathUtils.lerp(
+          rootRef.current.position.z,
+          0,
+          1 - Math.exp(-10 * dt),
+        );
+
+        if (phase === 'completed') {
+          const targetYaw = Math.sin(state.clock.elapsedTime * 0.36) * 0.09;
+          rootRef.current.rotation.y = THREE.MathUtils.lerp(
+            rootRef.current.rotation.y,
+            targetYaw,
+            Math.min(1, dt * 2.5),
+          );
+        } else {
+          rootRef.current.rotation.y = THREE.MathUtils.lerp(
+            rootRef.current.rotation.y,
+            0,
+            Math.min(1, dt * 6),
+          );
+        }
       }
     }
 
     // Two-stage seamless lid choreography:
-    // - Completely off-stage while open packing (NO cover behind floating items!).
-    // - Stage 1 (0.0 -> 0.34): descends cleanly from well ABOVE the top of the frustum directly
-    //   onto exact rear hinge coordinates (y = rimY, z = -halfD) — zero mid-screen pop-in!
-    // - Stage 2 (0.34 -> 1.0): physically coupled hinge swing (-1.28 rad -> 0) directly around
-    //   the rear hinge pins until flush shut!
+    // - Off-stage while open packing (zero cover behind items).
+    // - Stage 1 (0 -> 0.34): descends straight down from above viewport onto exact rear hinges.
+    // - Stage 2 (0.34 -> 1.0): physically coupled hinge swing (-1.28 rad -> 0) until flush shut.
     if (lidPivotRef.current) {
       const closedFactor = isSetupShowcase ? 1 : lidClosedFactorRef.current;
       const shouldRenderLid = closedFactor > 0.004;
@@ -331,14 +377,16 @@ export function SuitcaseModel({
           const entryT = closedFactor / 0.34;
           const easeOut = 1 - Math.pow(1 - entryT, 3);
           const offstageY = (1 - easeOut) * 2.65;
-          lidPivotRef.current.position.set(0, SUITCASE_DIMS.rimY + offstageY, -SUITCASE_DIMS.depth / 2);
+          lidPivotRef.current.position.set(
+            0,
+            SUITCASE_DIMS.rimY + offstageY,
+            -SUITCASE_DIMS.depth / 2,
+          );
           lidPivotRef.current.rotation.x = -1.28;
         } else {
           const swingT = (closedFactor - 0.34) / 0.66;
           const smoothSwing =
-            swingT < 0.5
-              ? 2 * swingT * swingT
-              : 1 - Math.pow(-2 * swingT + 2, 2) / 2;
+            swingT < 0.5 ? 2 * swingT * swingT : 1 - Math.pow(-2 * swingT + 2, 2) / 2;
           lidPivotRef.current.position.set(0, SUITCASE_DIMS.rimY, -SUITCASE_DIMS.depth / 2);
           lidPivotRef.current.rotation.x = -1.28 * (1 - smoothSwing);
         }
@@ -346,9 +394,7 @@ export function SuitcaseModel({
     }
 
     if (rimGlowMatRef.current) {
-      const pulse = dropZoneActive
-        ? 0.72 + Math.sin(state.clock.elapsedTime * 5.6) * 0.14
-        : 0;
+      const pulse = dropZoneActive ? 0.72 + Math.sin(state.clock.elapsedTime * 5.6) * 0.14 : 0;
       rimGlowMatRef.current.opacity = THREE.MathUtils.lerp(
         rimGlowMatRef.current.opacity,
         pulse,
@@ -357,8 +403,35 @@ export function SuitcaseModel({
     }
   });
 
-  const shellCapMaterialProps = useMemo(() => {
-    const isMetallic = finish.finishType === 'metallic';
+  // Zero-flicker photogrammetry PBR materials calibrated specifically per suitcase archetype!
+  const shellMaterialProps = useMemo(() => {
+    if (isSoftShell) {
+      return {
+        color: finish.shellColor,
+        map: pbr.linenDiff,
+        normalMap: pbr.linenNor,
+        normalScale: _normalScaleFabric,
+        roughnessMap: pbr.linenRough,
+        roughness: 0.88,
+        metalness: 0.02,
+        clearcoat: 0.0,
+        clearcoatRoughness: 0.8,
+        envMapIntensity: 0.55,
+      };
+    }
+    if (isTrunk) {
+      return {
+        color: finish.shellColor,
+        normalMap: pbr.leatherNor,
+        normalScale: _normalScaleSubtle,
+        roughness: finish.shellRoughness + 0.08,
+        metalness: 0.05,
+        clearcoat: 0.16,
+        clearcoatRoughness: 0.38,
+        envMapIntensity: finish.shellEnvIntensity * 0.88,
+      };
+    }
+    // Hard-Shell: pure ultra-clean smooth satin/gloss finish (zero noisy bump shimmer!)
     return {
       color: finish.shellColor,
       metalness: finish.shellMetalness,
@@ -366,44 +439,40 @@ export function SuitcaseModel({
       clearcoat: finish.shellClearcoat,
       clearcoatRoughness: finish.shellClearcoatRoughness,
       envMapIntensity: finish.shellEnvIntensity,
-      bumpMap: isMetallic ? textures.brushedMetalBump : textures.polycarbonateBump,
-      bumpScale: isMetallic ? 0.0022 : 0.0024,
-      roughnessMap: isMetallic ? textures.brushedMetalRoughness : undefined,
     };
-  }, [finish, textures]);
-
-  const shellWallMaterialProps = useMemo(() => {
-    return {
-      color: finish.shellColor,
-      metalness: finish.shellMetalness,
-      roughness: finish.shellRoughness + 0.02,
-      clearcoat: finish.shellClearcoat,
-      clearcoatRoughness: finish.shellClearcoatRoughness,
-      envMapIntensity: finish.shellEnvIntensity,
-      bumpMap: textures.polycarbonateBump,
-      bumpScale: 0.0018,
-    };
-  }, [finish, textures]);
+  }, [finish, isSoftShell, isTrunk, pbr]);
 
   const hardwareMaterialProps = useMemo(
     () => ({
-      color: finish.hardwareColor,
-      metalness: finish.hardwareMetalness,
-      roughness: finish.hardwareRoughness,
+      color: isTrunk ? '#D4AF6A' : finish.hardwareColor,
+      metalness: isTrunk ? 0.92 : finish.hardwareMetalness,
+      roughness: isTrunk ? 0.24 : finish.hardwareRoughness,
       envMapIntensity: 1.25,
-      bumpMap: textures.brushedMetalBump,
-      bumpScale: 0.0015,
     }),
-    [finish, textures],
+    [finish, isTrunk],
   );
 
-  const interiorZipColor = finish.id === 'obsidian' ? '#363942' : finish.interiorTrim;
+  const leatherStrapMaterialProps = useMemo(
+    () => ({
+      color: '#D8B494',
+      map: pbr.brownLeatherDiff,
+      normalMap: pbr.brownLeatherNor,
+      normalScale: _normalScaleLeather,
+      roughness: 0.64,
+      metalness: 0.04,
+      envMapIntensity: 0.85,
+    }),
+    [pbr],
+  );
+
+  const interiorZipColor = finish.id === 'black' ? '#363942' : finish.interiorTrim;
   const { width: W, depth: D, halfHeight: H, rimY } = SUITCASE_DIMS;
   const halfW = W / 2;
   const halfD = D / 2;
+  const isInteractiveCase = carouselRail === undefined;
 
   return (
-    <group ref={rootRef} name="suitcase-root">
+    <group ref={rootRef} name={`suitcase-root-${sizeId}-${colorId}`}>
       {/* ================================================================
           BOTTOM SHELL (ANCHORED CLEANLY AT THE BOTTOM OF THE STUDIO STAGE)
       ================================================================ */}
@@ -416,66 +485,196 @@ export function SuitcaseModel({
         ].map(([fx, fz], idx) => (
           <mesh key={idx} position={[fx, 0.009, fz]} castShadow receiveShadow>
             <cylinderGeometry args={[0.045, 0.052, 0.018, 16]} />
-            <meshStandardMaterial color="#2A2B2F" roughness={0.82} metalness={0.05} />
+            <meshStandardMaterial color="#25272C" roughness={0.82} metalness={0.05} />
           </mesh>
         ))}
 
+        {/* Bottom Shell Cap & Outer Wall */}
         <mesh geometry={geometries.capGeo} position={[0, 0.038, 0]} castShadow receiveShadow>
-          <meshPhysicalMaterial {...shellCapMaterialProps} />
+          <meshPhysicalMaterial {...shellMaterialProps} />
         </mesh>
-
-        {ribOffsetsX.map((rx, idx) => (
-          <mesh
-            key={`b-rib-${idx}`}
-            geometry={geometries.ribGeo}
-            position={[rx, 0.012, 0]}
-            castShadow
-            receiveShadow
-          >
-            <meshPhysicalMaterial {...shellCapMaterialProps} />
-          </mesh>
-        ))}
 
         <mesh geometry={geometries.wallGeo} position={[0, 0.068, 0]} castShadow receiveShadow>
-          <meshPhysicalMaterial {...shellWallMaterialProps} />
+          <meshPhysicalMaterial {...shellMaterialProps} />
         </mesh>
 
-        {[0.142, 0.282].map((ry, idx) => (
-          <mesh
-            key={`b-siderib-${idx}`}
-            geometry={geometries.sideRibGeo}
-            position={[0, ry, 0]}
-            castShadow
-            receiveShadow
-          >
-            <meshPhysicalMaterial {...shellWallMaterialProps} />
-          </mesh>
-        ))}
+        {/* ARCHETYPE 1 (Hard-Shell): Grooved Architectural Side Ribs & Metallic Corner Bumpers */}
+        {isHardShell && (
+          <>
+            {[0.148, 0.286].map((ry, idx) => (
+              <mesh
+                key={`b-siderib-${idx}`}
+                geometry={geometries.sideRibGeo}
+                position={[0, ry, 0]}
+                castShadow
+                receiveShadow
+              >
+                <meshPhysicalMaterial {...shellMaterialProps} />
+              </mesh>
+            ))}
+            {[-1, 1].map((sx) =>
+              [-1, 1].map((sz) => (
+                <group
+                  key={`hs-bcorner-${sx}-${sz}`}
+                  position={[sx * (halfW - 0.12), 0.11, sz * (halfD - 0.12)]}
+                >
+                  {/* Exterior-only corner shield blades — NEVER penetrate the interior lining cavity! */}
+                  <RoundedBox
+                    args={[0.24, 0.13, 0.036]}
+                    radius={0.015}
+                    smoothness={3}
+                    position={[0, 0, sz * 0.122]}
+                    castShadow
+                  >
+                    <meshStandardMaterial {...hardwareMaterialProps} />
+                  </RoundedBox>
+                  <RoundedBox
+                    args={[0.036, 0.13, 0.24]}
+                    radius={0.015}
+                    smoothness={3}
+                    position={[sx * 0.122, 0, 0]}
+                    castShadow
+                  >
+                    <meshStandardMaterial {...hardwareMaterialProps} />
+                  </RoundedBox>
+                  <mesh position={[sx * 0.06, 0, sz * 0.06]} castShadow>
+                    <cylinderGeometry args={[0.095, 0.095, 0.13, 18]} />
+                    <meshStandardMaterial {...hardwareMaterialProps} />
+                  </mesh>
+                </group>
+              )),
+            )}
+          </>
+        )}
 
+        {/* ARCHETYPE 2 (Vintage Trunk): Exterior-Only Cognac Leather Corner Guards (zero interior bleed!) */}
+        {isTrunk && (
+          <>
+            {[-1, 1].map((sx) =>
+              [-1, 1].map((sz) => (
+                <group
+                  key={`tr-bcorner-${sx}-${sz}`}
+                  position={[sx * (halfW - 0.12), 0.135, sz * (halfD - 0.12)]}
+                >
+                  <RoundedBox
+                    args={[0.25, 0.2, 0.036]}
+                    radius={0.016}
+                    smoothness={3}
+                    position={[0, 0, sz * 0.132]}
+                    castShadow
+                  >
+                    <meshStandardMaterial {...leatherStrapMaterialProps} />
+                  </RoundedBox>
+                  <RoundedBox
+                    args={[0.036, 0.2, 0.25]}
+                    radius={0.016}
+                    smoothness={3}
+                    position={[sx * 0.132, 0, 0]}
+                    castShadow
+                  >
+                    <meshStandardMaterial {...leatherStrapMaterialProps} />
+                  </RoundedBox>
+                  <mesh position={[sx * 0.082, 0, sz * 0.082]} castShadow>
+                    <cylinderGeometry args={[0.078, 0.078, 0.2, 18]} />
+                    <meshStandardMaterial {...leatherStrapMaterialProps} />
+                  </mesh>
+                  {/* Gleaming antique brass corner studs */}
+                  <mesh position={[sx * 0.05, 0.04, sz * 0.15]}>
+                    <sphereGeometry args={[0.015, 12, 12]} />
+                    <meshStandardMaterial {...hardwareMaterialProps} />
+                  </mesh>
+                  <mesh position={[sx * 0.15, 0.04, sz * 0.05]}>
+                    <sphereGeometry args={[0.015, 12, 12]} />
+                    <meshStandardMaterial {...hardwareMaterialProps} />
+                  </mesh>
+                </group>
+              )),
+            )}
+            {/* Twin front/rear lower vertical leather harness strap sections */}
+            {[-0.66, 0.66].map((tx, idx) => (
+              <group key={`tr-bstrap-${idx}`}>
+                <RoundedBox
+                  args={[0.108, 0.34, 0.026]}
+                  radius={0.008}
+                  smoothness={3}
+                  position={[tx, 0.23, halfD + 0.012]}
+                  castShadow
+                >
+                  <meshStandardMaterial {...leatherStrapMaterialProps} />
+                </RoundedBox>
+                <RoundedBox
+                  args={[0.108, 0.34, 0.026]}
+                  radius={0.008}
+                  smoothness={3}
+                  position={[tx, 0.23, -halfD - 0.012]}
+                  castShadow
+                >
+                  <meshStandardMaterial {...leatherStrapMaterialProps} />
+                </RoundedBox>
+                {/* Brass strap keeper loop on front face */}
+                <RoundedBox
+                  args={[0.126, 0.042, 0.036]}
+                  radius={0.008}
+                  smoothness={2}
+                  position={[tx, 0.26, halfD + 0.018]}
+                  castShadow
+                >
+                  <meshStandardMaterial {...hardwareMaterialProps} />
+                </RoundedBox>
+              </group>
+            ))}
+          </>
+        )}
+
+        {/* ARCHETYPE 3 (Soft Duffel): Contrast Piping Welt & Rubberized Corner Skids */}
+        {isSoftShell && (
+          <>
+            <mesh geometry={geometries.pipingGeo} position={[0, 0.064, 0]} castShadow>
+              <meshStandardMaterial color={finish.pipingColor} roughness={0.62} metalness={0.08} />
+            </mesh>
+            <mesh geometry={geometries.pipingGeo} position={[0, H - 0.032, 0]} castShadow>
+              <meshStandardMaterial color={finish.pipingColor} roughness={0.62} metalness={0.08} />
+            </mesh>
+            {/* Molded rubber protective side skids */}
+            {[-0.52, 0.52].map((sz, idx) => (
+              <RoundedBox
+                key={`sd-skid-${idx}`}
+                args={[0.042, 0.22, 0.16]}
+                radius={0.016}
+                smoothness={3}
+                position={[-halfW - 0.004, 0.21, sz]}
+                castShadow
+              >
+                <meshStandardMaterial color="#1E2026" roughness={0.78} metalness={0.05} />
+              </RoundedBox>
+            ))}
+          </>
+        )}
+
+        {/* Rim Bezel & Ballistic Zipper Band */}
         <mesh geometry={geometries.rimBezelGeo} position={[0, H - 0.014, 0]} castShadow receiveShadow>
           <meshStandardMaterial {...hardwareMaterialProps} />
         </mesh>
 
-        <mesh geometry={geometries.zipperBandGeo} position={[0, H - 0.002, 0]} castShadow receiveShadow>
+        <mesh geometry={geometries.zipperBandGeo} position={[0, H - 0.001, 0]} castShadow receiveShadow>
           <meshStandardMaterial
             color={finish.zipperTapeColor}
-            roughness={0.88}
+            roughness={0.86}
             metalness={0.04}
-            bumpMap={textures.ballisticNylonBump}
-            bumpScale={0.004}
+            normalMap={pbr.denimNor}
+            normalScale={_normalScaleSubtle}
           />
         </mesh>
 
-        {/* --- BOTTOM CAVITY INTERIOR (WOVEN TWILL LINING) --- */}
+        {/* --- BOTTOM CAVITY INTERIOR (REAL PHOTOGRAMMETRY LINEN LINING, ZERO Z-FIGHTING!) --- */}
         <group name="bottom-interior">
-          <mesh geometry={geometries.liningFloorGeo} position={[0, 0.086, 0]} receiveShadow>
+          <mesh geometry={geometries.liningFloorGeo} position={[0, 0.084, 0]} receiveShadow>
             <meshStandardMaterial
               color={finish.interiorLining}
               roughness={0.92}
               metalness={0.01}
-              bumpMap={textures.twillFabricBump}
-              bumpScale={0.007}
-              roughnessMap={textures.twillFabricRoughness}
+              normalMap={pbr.linenNor}
+              normalScale={_normalScaleSubtle}
             />
           </mesh>
 
@@ -485,55 +684,54 @@ export function SuitcaseModel({
               args={[1.72, 0.016, 0.086]}
               radius={0.007}
               smoothness={2}
-              position={[0.12, 0.103, rz]}
+              position={[0.12, 0.106, rz]}
               receiveShadow
             >
               <meshStandardMaterial
                 color={finish.interiorLining}
                 roughness={0.93}
                 metalness={0.01}
-                bumpMap={textures.twillFabricBump}
-                bumpScale={0.007}
-                roughnessMap={textures.twillFabricRoughness}
+                normalMap={pbr.linenNor}
+                normalScale={_normalScaleSubtle}
               />
             </RoundedBox>
           ))}
 
-          <mesh position={[0, 0.103, 0]} receiveShadow>
-            <boxGeometry args={[1.86, 0.003, 0.011]} />
+          {/* Cleanly elevated center seam stitch (y = 0.108, well clear of floor top 0.100!) */}
+          <mesh position={[0, 0.105, 0]} receiveShadow>
+            <boxGeometry args={[1.86, 0.005, 0.012]} />
             <meshStandardMaterial color={finish.interiorTrim} roughness={0.9} />
           </mesh>
 
-          <mesh geometry={geometries.liningWallGeo} position={[0, 0.09, 0]} receiveShadow>
+          <mesh geometry={geometries.liningWallGeo} position={[0, 0.092, 0]} receiveShadow>
             <meshStandardMaterial
               color={finish.interiorLining}
               roughness={0.92}
               metalness={0.01}
-              bumpMap={textures.twillFabricBump}
-              bumpScale={0.006}
-              roughnessMap={textures.twillFabricRoughness}
+              normalMap={pbr.linenNor}
+              normalScale={_normalScaleSubtle}
             />
           </mesh>
 
-          <mesh geometry={geometries.trimRingGeo} position={[0, H - 0.016, 0]} receiveShadow>
+          <mesh geometry={geometries.trimRingGeo} position={[0, H - 0.018, 0]} receiveShadow>
             <meshStandardMaterial color={finish.interiorTrim} roughness={0.85} metalness={0.04} />
           </mesh>
 
           {[-0.95, 0.95].map((sx, idx) => (
-            <group key={`strap-${idx}`} position={[sx, 0.114, 0]}>
-              <RoundedBox args={[0.042, 0.01, 1.12]} radius={0.004} smoothness={2} receiveShadow>
+            <group key={`strap-${idx}`} position={[sx, 0.118, 0]}>
+              <RoundedBox args={[0.044, 0.012, 1.12]} radius={0.004} smoothness={2} receiveShadow>
                 <meshStandardMaterial
-                  color={finish.strapColor}
-                  roughness={0.86}
-                  bumpMap={textures.ballisticNylonBump}
-                  bumpScale={0.005}
+                  color={isTrunk ? '#8C5B36' : finish.strapColor}
+                  roughness={0.84}
+                  normalMap={pbr.denimNor}
+                  normalScale={_normalScaleSubtle}
                 />
               </RoundedBox>
               <RoundedBox
-                args={[0.056, 0.013, 0.068]}
+                args={[0.058, 0.016, 0.07]}
                 radius={0.004}
                 smoothness={2}
-                position={[0, 0.007, 0]}
+                position={[0, 0.009, 0]}
                 castShadow
               >
                 <meshStandardMaterial {...hardwareMaterialProps} />
@@ -542,7 +740,7 @@ export function SuitcaseModel({
           ))}
 
           {/* Apple Blue tactile drop-zone rim halo */}
-          <mesh geometry={geometries.glowRingGeo} position={[0, H + 0.008, 0]}>
+          <mesh geometry={geometries.glowRingGeo} position={[0, H + 0.01, 0]}>
             <meshStandardMaterial
               ref={rimGlowMatRef}
               color="#0071E3"
@@ -556,17 +754,18 @@ export function SuitcaseModel({
           </mesh>
         </group>
 
-        {/* --- BOTTOM EXTERIOR HARDWARE (recessed sleek corner spinner casters) --- */}
-        {[-0.48, 0.48].map((wz, idx) => (
-          <SpinnerWheel
-            key={`b-wheel-${idx}`}
-            position={[-halfW + 0.044, 0.165, wz]}
-            hardwareProps={hardwareMaterialProps}
-          />
-        ))}
+        {/* --- BOTTOM EXTERIOR HARDWARE --- */}
+        {!isSoftShell &&
+          [-0.48, 0.48].map((wz, idx) => (
+            <SpinnerWheel
+              key={`b-wheel-${idx}`}
+              position={[-halfW + 0.044, 0.165, wz]}
+              hardwareProps={hardwareMaterialProps}
+            />
+          ))}
 
         {/* Flush-retracted telescopic handle on +X */}
-        <group name="telescopic-handle" position={[halfW + 0.004, 0.22, 0]}>
+        <group name="telescopic-handle" position={[halfW + 0.006, 0.22, 0]}>
           <RoundedBox args={[0.026, 0.14, 0.72]} radius={0.01} smoothness={3} castShadow receiveShadow>
             <meshStandardMaterial color="#1F2024" roughness={0.58} metalness={0.22} />
           </RoundedBox>
@@ -584,32 +783,45 @@ export function SuitcaseModel({
             castShadow
             receiveShadow
           >
-            <meshStandardMaterial color="#25262B" roughness={0.52} metalness={0.14} />
+            <meshStandardMaterial
+              {...(isTrunk
+                ? leatherStrapMaterialProps
+                : { color: '#25262B', roughness: 0.52, metalness: 0.14 })}
+            />
           </RoundedBox>
-          <RoundedBox args={[0.01, 0.034, 0.15]} radius={0.004} smoothness={2} position={[0.056, 0, 0]}>
+          <RoundedBox args={[0.012, 0.034, 0.15]} radius={0.004} smoothness={2} position={[0.058, 0, 0]}>
             <meshStandardMaterial {...hardwareMaterialProps} />
           </RoundedBox>
         </group>
 
-        {/* Front ergonomic carry handle (+Z) */}
-        <group name="front-carry-handle" position={[-0.24, 0.22, halfD + 0.004]}>
-          <RoundedBox
-            args={[0.64, 0.125, 0.022]}
-            radius={0.01}
-            smoothness={3}
-            position={[0, 0, 0.004]}
-            castShadow
-            receiveShadow
-          >
-            <meshStandardMaterial color="#212227" roughness={0.62} metalness={0.16} />
-          </RoundedBox>
+        {/* Front ergonomic carry handle (+Z) — uniquely styled per archetype! */}
+        <group
+          name="front-carry-handle"
+          position={[isTrunk ? 0 : -0.24, 0.22, halfD + 0.006]}
+        >
+          {!isSoftShell && (
+            <RoundedBox
+              args={[0.64, 0.125, 0.022]}
+              radius={0.01}
+              smoothness={3}
+              position={[0, 0, 0.004]}
+              castShadow
+              receiveShadow
+            >
+              <meshStandardMaterial
+                color={isTrunk ? '#4A3120' : '#212227'}
+                roughness={0.62}
+                metalness={0.16}
+              />
+            </RoundedBox>
+          )}
           {[-0.255, 0.255].map((hx, idx) => (
             <RoundedBox
               key={`hcap-${idx}`}
-              args={[0.078, 0.088, 0.048]}
+              args={[0.078, 0.088, 0.05]}
               radius={0.016}
               smoothness={3}
-              position={[hx, 0, 0.026]}
+              position={[hx, 0, 0.028]}
               castShadow
               receiveShadow
             >
@@ -617,44 +829,63 @@ export function SuitcaseModel({
             </RoundedBox>
           ))}
           <RoundedBox
-            args={[0.5, 0.06, 0.036]}
-            radius={0.016}
+            args={[0.5, 0.062, 0.038]}
+            radius={0.017}
             smoothness={4}
-            position={[0, 0, 0.048]}
+            position={[0, 0, 0.052]}
             castShadow
             receiveShadow
           >
-            <meshStandardMaterial color="#25272C" roughness={0.54} metalness={0.12} />
+            {isTrunk || isSoftShell ? (
+              <meshStandardMaterial {...leatherStrapMaterialProps} />
+            ) : (
+              <meshStandardMaterial color="#25272C" roughness={0.54} metalness={0.12} />
+            )}
           </RoundedBox>
         </group>
 
-        {/* Recessed TSA Combination Lock (+Z, right side) */}
-        <group name="tsa-lock" position={[0.56, 0.24, halfD + 0.008]}>
-          <RoundedBox args={[0.33, 0.135, 0.032]} radius={0.012} smoothness={3} castShadow receiveShadow>
-            <meshStandardMaterial {...hardwareMaterialProps} />
-          </RoundedBox>
-          <RoundedBox args={[0.275, 0.09, 0.014]} radius={0.006} smoothness={2} position={[0, 0, 0.012]}>
-            <meshStandardMaterial color="#1C1D21" roughness={0.55} metalness={0.25} />
-          </RoundedBox>
-          {[-0.078, -0.026, 0.026].map((dx, idx) => (
-            <mesh key={`dial-${idx}`} position={[dx, 0, 0.02]} rotation={[0, 0, Math.PI / 2]}>
-              <cylinderGeometry args={[0.022, 0.022, 0.024, 16]} />
-              <meshStandardMaterial color="#BFC2CA" metalness={0.85} roughness={0.3} />
+        {/* Front TSA Lock (Hard-Shell & Soft Duffel) OR Twin Vintage Brass Clasps (Trunk) */}
+        {!isTrunk ? (
+          <group name="tsa-lock" position={[0.56, 0.24, halfD + 0.01]}>
+            <RoundedBox args={[0.33, 0.135, 0.032]} radius={0.012} smoothness={3} castShadow receiveShadow>
+              <meshStandardMaterial {...hardwareMaterialProps} />
+            </RoundedBox>
+            <RoundedBox args={[0.275, 0.09, 0.018]} radius={0.006} smoothness={2} position={[0, 0, 0.014]}>
+              <meshStandardMaterial color="#1C1D21" roughness={0.55} metalness={0.25} />
+            </RoundedBox>
+            {[-0.078, -0.026, 0.026].map((dx, idx) => (
+              <mesh key={`dial-${idx}`} position={[dx, 0, 0.024]} rotation={[0, 0, Math.PI / 2]}>
+                <cylinderGeometry args={[0.022, 0.022, 0.024, 16]} />
+                <meshStandardMaterial color="#BFC2CA" metalness={0.85} roughness={0.3} />
+              </mesh>
+            ))}
+            <mesh position={[0.088, 0, 0.024]} rotation={[Math.PI / 2, 0, 0]}>
+              <cylinderGeometry args={[0.022, 0.022, 0.012, 16]} />
+              <meshStandardMaterial color="#D6D9E0" metalness={0.92} roughness={0.18} />
             </mesh>
-          ))}
-          <mesh position={[0.088, 0, 0.019]} rotation={[Math.PI / 2, 0, 0]}>
-            <cylinderGeometry args={[0.022, 0.022, 0.012, 16]} />
-            <meshStandardMaterial color="#D6D9E0" metalness={0.92} roughness={0.18} />
-          </mesh>
-          <mesh position={[0.088, 0.034, 0.019]} rotation={[0, 0, Math.PI / 4]}>
-            <boxGeometry args={[0.014, 0.014, 0.005]} />
-            <meshStandardMaterial color="#C83E37" roughness={0.4} metalness={0.1} />
-          </mesh>
-        </group>
+            <mesh position={[0.088, 0.034, 0.025]} rotation={[0, 0, Math.PI / 4]}>
+              <boxGeometry args={[0.014, 0.014, 0.006]} />
+              <meshStandardMaterial color="#D93B34" roughness={0.4} metalness={0.1} />
+            </mesh>
+          </group>
+        ) : (
+          // Twin Heritage Antique-Brass Trunk Drawbolt Clasps
+          [-0.4, 0.4].map((cx, idx) => (
+            <group key={`tr-clasp-${idx}`} position={[cx, 0.34, halfD + 0.018]}>
+              <RoundedBox args={[0.11, 0.14, 0.032]} radius={0.01} smoothness={3} castShadow>
+                <meshStandardMaterial {...hardwareMaterialProps} />
+              </RoundedBox>
+              <mesh position={[0, -0.015, 0.02]} rotation={[Math.PI / 2, 0, 0]}>
+                <cylinderGeometry args={[0.016, 0.016, 0.01, 16]} />
+                <meshStandardMaterial color="#2C241B" roughness={0.5} metalness={0.6} />
+              </mesh>
+            </group>
+          ))
+        )}
 
         {/* Rear rounded metallic hinges */}
         {[-0.64, 0.64].map((hx, idx) => (
-          <group key={`hinge-${idx}`} position={[hx, rimY, -halfD - 0.002]}>
+          <group key={`hinge-${idx}`} position={[hx, rimY, -halfD - 0.004]}>
             <mesh rotation={[0, 0, Math.PI / 2]} castShadow>
               <cylinderGeometry args={[0.026, 0.026, 0.2, 18]} />
               <meshStandardMaterial {...hardwareMaterialProps} />
@@ -677,7 +908,7 @@ export function SuitcaseModel({
             args={[0.056, 0.11, 0.032]}
             radius={0.012}
             smoothness={2}
-            position={[sx, 0.22, -halfD - 0.014]}
+            position={[sx, 0.22, -halfD - 0.016]}
             castShadow
           >
             <meshStandardMaterial color="#26272B" roughness={0.75} metalness={0.08} />
@@ -691,7 +922,7 @@ export function SuitcaseModel({
       <ZipperSystem
         finish={finish}
         sizeId={sizeId}
-        phase={screen === 'packing' ? phase : 'completed'}
+        phase={isInteractiveCase && screen === 'packing' ? phase : 'completed'}
         zipProgressRef={zipProgressRef}
         lidClosedFactorRef={lidClosedFactorRef}
         onZipperBadgeUpdate={onZipperBadgeUpdate}
@@ -707,22 +938,22 @@ export function SuitcaseModel({
         ref={lidPivotRef}
         name="suitcase-lid-pivot"
         position={[0, rimY, -halfD]}
-        visible={screen !== 'packing'}
+        visible={!isInteractiveCase || screen !== 'packing'}
       >
         <group position={[0, 0, halfD]}>
-          <mesh geometry={geometries.zipperBandGeo} position={[0, 0.003, 0]} castShadow receiveShadow>
+          <mesh geometry={geometries.zipperBandGeo} position={[0, 0.004, 0]} castShadow receiveShadow>
             <meshStandardMaterial
               color={finish.zipperTapeColor}
-              roughness={0.88}
+              roughness={0.86}
               metalness={0.04}
-              bumpMap={textures.ballisticNylonBump}
-              bumpScale={0.004}
+              normalMap={pbr.denimNor}
+              normalScale={_normalScaleSubtle}
             />
           </mesh>
 
           <mesh
             geometry={geometries.rimBezelGeo}
-            position={[0, SUITCASE_DIMS.zipperBandHeight + 0.002, 0]}
+            position={[0, SUITCASE_DIMS.zipperBandHeight + 0.004, 0]}
             castShadow
             receiveShadow
           >
@@ -731,65 +962,292 @@ export function SuitcaseModel({
 
           <mesh
             geometry={geometries.wallGeo}
-            position={[0, SUITCASE_DIMS.zipperBandHeight + 0.004, 0]}
+            position={[0, SUITCASE_DIMS.zipperBandHeight + 0.006, 0]}
             castShadow
             receiveShadow
           >
-            <meshPhysicalMaterial {...shellWallMaterialProps} />
+            <meshPhysicalMaterial {...shellMaterialProps} />
           </mesh>
-
-          {[0.172, 0.312].map((ry, idx) => (
-            <mesh
-              key={`t-siderib-${idx}`}
-              geometry={geometries.sideRibGeo}
-              position={[0, ry, 0]}
-              castShadow
-              receiveShadow
-            >
-              <meshPhysicalMaterial {...shellWallMaterialProps} />
-            </mesh>
-          ))}
 
           <mesh geometry={geometries.capGeo} position={[0, 0.402, 0]} castShadow receiveShadow>
-            <meshPhysicalMaterial {...shellCapMaterialProps} />
+            <meshPhysicalMaterial {...shellMaterialProps} />
           </mesh>
 
-          {ribOffsetsX.map((rx, idx) => {
-            const isCenter = rx === 0;
-            return (
-              <mesh
-                key={`t-rib-${idx}`}
-                geometry={isCenter ? geometries.centerRibGeo : geometries.ribGeo}
-                position={[rx, 0.436, isCenter ? -0.21 : 0]}
+          {/* --- ARCHETYPE 1 (Hard-Shell): Architectural Vertical Top Ribs & Corner Bumpers --- */}
+          {isHardShell && (
+            <>
+              {[0.174, 0.314].map((ry, idx) => (
+                <mesh
+                  key={`t-siderib-${idx}`}
+                  geometry={geometries.sideRibGeo}
+                  position={[0, ry, 0]}
+                  castShadow
+                  receiveShadow
+                >
+                  <meshPhysicalMaterial {...shellMaterialProps} />
+                </mesh>
+              ))}
+              {ribOffsetsX.map((rx, idx) => {
+                const isCenter = rx === 0;
+                return (
+                  <mesh
+                    key={`t-rib-${idx}`}
+                    geometry={isCenter ? geometries.centerRibGeo : geometries.ribGeo}
+                    position={[rx, 0.436, isCenter ? -0.21 : 0]}
+                    castShadow
+                    receiveShadow
+                  >
+                    <meshPhysicalMaterial {...shellMaterialProps} />
+                  </mesh>
+                );
+              })}
+              {[-1, 1].map((sx) =>
+                [-1, 1].map((sz) => (
+                  <group
+                    key={`hs-tcorner-${sx}-${sz}`}
+                    position={[sx * (halfW - 0.12), 0.375, sz * (halfD - 0.12)]}
+                  >
+                    <RoundedBox
+                      args={[0.24, 0.13, 0.036]}
+                      radius={0.015}
+                      smoothness={3}
+                      position={[0, 0, sz * 0.122]}
+                      castShadow
+                    >
+                      <meshStandardMaterial {...hardwareMaterialProps} />
+                    </RoundedBox>
+                    <RoundedBox
+                      args={[0.036, 0.13, 0.24]}
+                      radius={0.015}
+                      smoothness={3}
+                      position={[sx * 0.122, 0, 0]}
+                      castShadow
+                    >
+                      <meshStandardMaterial {...hardwareMaterialProps} />
+                    </RoundedBox>
+                    <mesh position={[sx * 0.06, 0, sz * 0.06]} castShadow>
+                      <cylinderGeometry args={[0.095, 0.095, 0.13, 18]} />
+                      <meshStandardMaterial {...hardwareMaterialProps} />
+                    </mesh>
+                    {/* Crisp rounded top cap on top corner shield */}
+                    <RoundedBox
+                      args={[0.21, 0.028, 0.21]}
+                      radius={0.012}
+                      smoothness={3}
+                      position={[sx * 0.02, 0.066, sz * 0.02]}
+                      castShadow
+                    >
+                      <meshStandardMaterial {...hardwareMaterialProps} />
+                    </RoundedBox>
+                  </group>
+                )),
+              )}
+              <group position={[0, 0.452, 0.56]}>
+                <RoundedBox args={[0.31, 0.014, 0.11]} radius={0.006} smoothness={3} receiveShadow>
+                  <meshStandardMaterial {...hardwareMaterialProps} />
+                </RoundedBox>
+                <RoundedBox
+                  args={[0.25, 0.008, 0.064]}
+                  radius={0.003}
+                  smoothness={2}
+                  position={[0, 0.007, 0]}
+                >
+                  <meshStandardMaterial
+                    color={finish.grooveShadowColor}
+                    metalness={0.48}
+                    roughness={0.34}
+                  />
+                </RoundedBox>
+              </group>
+            </>
+          )}
+
+          {/* --- ARCHETYPE 2 (Vintage Trunk): Cognac Leather Top Corners, Brass Rivets & Belted Harness Straps --- */}
+          {isTrunk && (
+            <>
+              {[-1, 1].map((sx) =>
+                [-1, 1].map((sz) => (
+                  <group
+                    key={`tr-tcorner-${sx}-${sz}`}
+                    position={[sx * (halfW - 0.095), 0.36, sz * (halfD - 0.095)]}
+                  >
+                    <RoundedBox args={[0.26, 0.21, 0.26]} radius={0.065} smoothness={4} castShadow>
+                      <meshStandardMaterial {...leatherStrapMaterialProps} />
+                    </RoundedBox>
+                    <mesh position={[sx * 0.075, 0.105, sz * 0.075]}>
+                      <sphereGeometry args={[0.016, 12, 12]} />
+                      <meshStandardMaterial {...hardwareMaterialProps} />
+                    </mesh>
+                    <mesh position={[sx * 0.08, -0.02, sz * 0.125]}>
+                      <sphereGeometry args={[0.015, 12, 12]} />
+                      <meshStandardMaterial {...hardwareMaterialProps} />
+                    </mesh>
+                  </group>
+                )),
+              )}
+              {/* Twin full-length leather harness belts across the entire top lid + brass buckles */}
+              {[-0.66, 0.66].map((tx, idx) => (
+                <group key={`tr-tstrap-${idx}`}>
+                  {/* Top deck leather belt */}
+                  <RoundedBox
+                    args={[0.112, 0.026, D + 0.02]}
+                    radius={0.009}
+                    smoothness={3}
+                    position={[tx, 0.448, 0]}
+                    castShadow
+                    receiveShadow
+                  >
+                    <meshStandardMaterial {...leatherStrapMaterialProps} />
+                  </RoundedBox>
+                  {/* Upper front vertical belt wrap */}
+                  <RoundedBox
+                    args={[0.108, 0.38, 0.026]}
+                    radius={0.008}
+                    smoothness={3}
+                    position={[tx, 0.24, halfD + 0.012]}
+                    castShadow
+                  >
+                    <meshStandardMaterial {...leatherStrapMaterialProps} />
+                  </RoundedBox>
+                  {/* Upper rear vertical belt wrap */}
+                  <RoundedBox
+                    args={[0.108, 0.38, 0.026]}
+                    radius={0.008}
+                    smoothness={3}
+                    position={[tx, 0.24, -halfD - 0.012]}
+                    castShadow
+                  >
+                    <meshStandardMaterial {...leatherStrapMaterialProps} />
+                  </RoundedBox>
+                  {/* Gleaming antique-brass belt buckle frame + tongue on top lid */}
+                  <RoundedBox
+                    args={[0.142, 0.036, 0.115]}
+                    radius={0.01}
+                    smoothness={3}
+                    position={[tx, 0.456, 0.32]}
+                    castShadow
+                  >
+                    <meshStandardMaterial {...hardwareMaterialProps} />
+                  </RoundedBox>
+                  <RoundedBox
+                    args={[0.088, 0.04, 0.068]}
+                    radius={0.006}
+                    smoothness={2}
+                    position={[tx, 0.458, 0.32]}
+                  >
+                    <meshStandardMaterial {...leatherStrapMaterialProps} />
+                  </RoundedBox>
+                  <RoundedBox
+                    args={[0.016, 0.042, 0.085]}
+                    radius={0.004}
+                    smoothness={2}
+                    position={[tx, 0.462, 0.32]}
+                  >
+                    <meshStandardMaterial {...hardwareMaterialProps} />
+                  </RoundedBox>
+                </group>
+              ))}
+              {/* Center brass monogram plate on trunk lid */}
+              <RoundedBox
+                args={[0.32, 0.018, 0.16]}
+                radius={0.008}
+                smoothness={3}
+                position={[0, 0.45, 0]}
+                castShadow
+              >
+                <meshStandardMaterial {...leatherStrapMaterialProps} />
+              </RoundedBox>
+              <RoundedBox
+                args={[0.24, 0.01, 0.09]}
+                radius={0.004}
+                smoothness={2}
+                position={[0, 0.458, 0]}
+              >
+                <meshStandardMaterial {...hardwareMaterialProps} />
+              </RoundedBox>
+            </>
+          )}
+
+          {/* --- ARCHETYPE 3 (Soft Duffel): Pillowed Woven Crown, Zippered Front Pocket & Piping Welt --- */}
+          {isSoftShell && (
+            <>
+              <mesh geometry={geometries.pipingGeo} position={[0, 0.058, 0]} castShadow>
+                <meshStandardMaterial color={finish.pipingColor} roughness={0.62} metalness={0.08} />
+              </mesh>
+              <mesh geometry={geometries.pipingGeo} position={[0, 0.415, 0]} castShadow>
+                <meshStandardMaterial color={finish.pipingColor} roughness={0.62} metalness={0.08} />
+              </mesh>
+              {/* Softly pillowed woven fabric top crown */}
+              <mesh geometry={geometries.softCrownGeo} position={[0, 0.418, 0]} castShadow receiveShadow>
+                <meshPhysicalMaterial {...shellMaterialProps} />
+              </mesh>
+              {/* Sculpted zippered quick-access exterior pocket panel */}
+              <RoundedBox
+                args={[1.76, 0.036, 0.72]}
+                radius={0.024}
+                smoothness={4}
+                position={[0, 0.478, 0.24]}
                 castShadow
                 receiveShadow
               >
-                <meshPhysicalMaterial {...shellCapMaterialProps} />
-              </mesh>
-            );
-          })}
+                <meshPhysicalMaterial {...shellMaterialProps} />
+              </RoundedBox>
+              {/* Pocket zipper seam track & cognac leather pull tab */}
+              <RoundedBox
+                args={[1.56, 0.016, 0.032]}
+                radius={0.006}
+                smoothness={2}
+                position={[0, 0.494, -0.07]}
+              >
+                <meshStandardMaterial color={finish.zipperTapeColor} roughness={0.85} />
+              </RoundedBox>
+              <RoundedBox
+                args={[0.14, 0.014, 0.044]}
+                radius={0.006}
+                smoothness={2}
+                position={[0.56, 0.502, -0.07]}
+                castShadow
+              >
+                <meshStandardMaterial {...leatherStrapMaterialProps} />
+              </RoundedBox>
+              {/* Woven contrast webbing grab straps running across upper lid + stitched leather patch */}
+              {[-0.58, 0.58].map((wx, idx) => (
+                <RoundedBox
+                  key={`sd-web-${idx}`}
+                  args={[0.076, 0.016, 0.42]}
+                  radius={0.006}
+                  smoothness={2}
+                  position={[wx, 0.486, -0.34]}
+                  castShadow
+                >
+                  <meshStandardMaterial
+                    color={finish.pipingColor}
+                    roughness={0.85}
+                    normalMap={pbr.denimNor}
+                    normalScale={_normalScaleSubtle}
+                  />
+                </RoundedBox>
+              ))}
+              <RoundedBox
+                args={[0.26, 0.014, 0.12]}
+                radius={0.008}
+                smoothness={3}
+                position={[0, 0.492, -0.38]}
+                castShadow
+              >
+                <meshStandardMaterial {...leatherStrapMaterialProps} />
+              </RoundedBox>
+            </>
+          )}
 
-          <group position={[0, 0.448, 0.56]}>
-            <RoundedBox args={[0.31, 0.014, 0.11]} radius={0.006} smoothness={3} receiveShadow>
-              <meshStandardMaterial {...hardwareMaterialProps} />
-            </RoundedBox>
-            <RoundedBox
-              args={[0.25, 0.004, 0.064]}
-              radius={0.002}
-              smoothness={2}
-              position={[0, 0.007, 0]}
-            >
-              <meshStandardMaterial color={finish.grooveShadowColor} metalness={0.48} roughness={0.34} />
-            </RoundedBox>
-          </group>
-
-          {[-0.48, 0.48].map((wz, idx) => (
-            <SpinnerWheel
-              key={`t-wheel-${idx}`}
-              position={[-halfW + 0.044, H - 0.135, wz]}
-              hardwareProps={hardwareMaterialProps}
-            />
-          ))}
+          {!isSoftShell &&
+            [-0.48, 0.48].map((wz, idx) => (
+              <SpinnerWheel
+                key={`t-wheel-${idx}`}
+                position={[-halfW + 0.044, H - 0.135, wz]}
+                hardwareProps={hardwareMaterialProps}
+              />
+            ))}
 
           {[-0.64, 0.64].map((hx, idx) => (
             <RoundedBox
@@ -806,13 +1264,13 @@ export function SuitcaseModel({
 
           {/* Interior lining & mesh divider visible cleanly as lid closes */}
           <group name="lid-interior">
-            <mesh geometry={geometries.liningFloorGeo} position={[0, 0.356, 0]} receiveShadow>
+            <mesh geometry={geometries.liningFloorGeo} position={[0, 0.354, 0]} receiveShadow>
               <meshStandardMaterial
                 color={finish.interiorLining}
                 roughness={0.92}
                 metalness={0.01}
-                bumpMap={textures.twillFabricBump}
-                bumpScale={0.006}
+                normalMap={pbr.linenNor}
+                normalScale={_normalScaleSubtle}
               />
             </mesh>
             <mesh geometry={geometries.dividerFrameGeo} position={[0, 0.052, 0]} receiveShadow>
@@ -820,20 +1278,22 @@ export function SuitcaseModel({
             </mesh>
             <mesh
               geometry={geometries.meshWindowGeo}
-              position={[0, 0.058, 0]}
+              position={[0, 0.068, 0]}
               rotation={[Math.PI, 0, 0]}
               receiveShadow
             >
               <meshStandardMaterial
                 color={finish.dividerMesh}
                 roughness={0.92}
-                alphaMap={textures.meshDividerAlpha}
+                alphaMap={pbr.meshDividerAlpha}
                 transparent
                 opacity={0.72}
                 side={THREE.DoubleSide}
+                polygonOffset
+                polygonOffsetFactor={-1}
               />
             </mesh>
-            <mesh position={[0, 0.05, -0.02]} receiveShadow>
+            <mesh position={[0, 0.046, -0.02]} receiveShadow>
               <boxGeometry args={[1.64, 0.006, 0.02]} />
               <meshStandardMaterial color={interiorZipColor} roughness={0.88} />
             </mesh>
@@ -884,7 +1344,7 @@ function SpinnerWheel({ position, hardwareProps }: SpinnerWheelProps) {
             <meshStandardMaterial color="#1D1F24" roughness={0.78} metalness={0.08} />
           </mesh>
           <mesh rotation={[Math.PI / 2, 0, 0]}>
-            <cylinderGeometry args={[0.021, 0.021, 0.025, 16]} />
+            <cylinderGeometry args={[0.021, 0.021, 0.027, 16]} />
             <meshStandardMaterial {...hardwareProps} />
           </mesh>
         </group>

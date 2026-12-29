@@ -1,25 +1,36 @@
-export type SuitcaseColorId =
-  | 'titanium'
-  | 'obsidian'
-  | 'sand'
-  | 'pine'
-  | 'chalk';
+export type SuitcaseColorId = 'red' | 'blue' | 'black';
 
-export type SuitcaseSizeId = 'weekender' | 'carry-on' | 'check-in';
+export type SuitcaseSizeId = 'hardshell' | 'trunk' | 'softshell';
 
 export type AssetCategory =
   | 'passport'
+  | 'wallet'
+  | 'keys'
+  | 'pillow'
   | 'headphones'
   | 'laptop'
+  | 'tablet'
   | 'camera'
-  | 'shoes'
-  | 'apparel'
-  | 'toiletries'
-  | 'sunglasses'
   | 'charger'
+  | 'powerbank'
+  | 'apparel'
+  | 'hoodie'
+  | 'jeans'
+  | 'tshirt'
+  | 'jacket'
+  | 'swimwear'
+  | 'socks'
+  | 'hat'
+  | 'shoes'
+  | 'sandals'
+  | 'sunglasses'
+  | 'watch'
+  | 'umbrella'
+  | 'toiletries'
+  | 'sunscreen'
   | 'bottle'
   | 'book'
-  | 'watch'
+  | 'meds'
   | 'token';
 
 export type AppScreen =

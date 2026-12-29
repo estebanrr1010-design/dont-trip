@@ -37,14 +37,10 @@ export default function App() {
   const [screen, setScreen] = useState<AppScreen>('setup_style');
   const [editingItemsOnly, setEditingItemsOnly] = useState(false);
 
-  // Interactive Setup draft state (drives the live 3D suitcase during Screens 1 & 2!)
-  const [draftSize, setDraftSize] = useState<SuitcaseSizeId>('carry-on');
-  const [draftColor, setDraftColor] = useState<SuitcaseColorId>('titanium');
+  // Interactive Setup draft state (drives the live 3D side-swiping rail during Screens 1 & 2!)
+  const [draftSize, setDraftSize] = useState<SuitcaseSizeId>('hardshell');
+  const [draftColor, setDraftColor] = useState<SuitcaseColorId>('red');
   const [draftItems, setDraftItems] = useState<string[]>(DEFAULT_SELECTED_ITEMS);
-  const [carouselPulse, setCarouselPulse] = useState<{ id: number; dir: number }>({
-    id: 0,
-    dir: 0,
-  });
 
   // Packing & physical zip state
   const [phase, setPhase] = useState<SuitcasePhase>('open');
@@ -53,7 +49,7 @@ export default function App() {
   const [zipProgress, setZipProgress] = useState(0);
 
   const bootedRef = useRef(false);
-  const carouselDragRef = useRef(0);
+  const carouselDragSlotsRef = useRef(0);
   const syncedTripIdRef = useRef<number | null>(null);
   const hadUnpackedOnTripRef = useRef(false);
   const pendingUnpackAfterReopenRef = useRef(false);
@@ -117,14 +113,12 @@ export default function App() {
   );
 
   // Setup carousel handlers
-  const handleStepSize = useCallback((next: SuitcaseSizeId, dir: number) => {
+  const handleStepSize = useCallback((next: SuitcaseSizeId) => {
     setDraftSize(next);
-    setCarouselPulse((p) => ({ id: p.id + 1, dir }));
   }, []);
 
-  const handleStepColor = useCallback((next: SuitcaseColorId, dir: number) => {
+  const handleStepColor = useCallback((next: SuitcaseColorId) => {
     setDraftColor(next);
-    setCarouselPulse((p) => ({ id: p.id + 1, dir }));
   }, []);
 
   const handleToggleDraftItem = useCallback((label: string) => {
@@ -146,8 +140,8 @@ export default function App() {
 
   const handleStartNewSetup = useCallback(() => {
     setEditingItemsOnly(false);
-    setDraftSize(activeTrip?.suitcaseSize ?? 'carry-on');
-    setDraftColor(activeTrip?.suitcaseColor ?? 'titanium');
+    setDraftSize(activeTrip?.suitcaseSize ?? 'hardshell');
+    setDraftColor(activeTrip?.suitcaseColor ?? 'red');
     setDraftItems([...DEFAULT_SELECTED_ITEMS]);
     setScreen('setup_style');
   }, [activeTrip?.suitcaseSize, activeTrip?.suitcaseColor]);
@@ -239,8 +233,7 @@ export default function App() {
         sizeId={displayedSize}
         items={items}
         phase={phase}
-        carouselPulse={carouselPulse}
-        carouselDragRef={carouselDragRef}
+        carouselDragSlotsRef={carouselDragSlotsRef}
         onPhaseChange={handlePhaseChange}
         onPackItem={handlePackItem}
         onUnpackItem={handleUnpackItem}
@@ -258,7 +251,7 @@ export default function App() {
           sizeId={draftSize}
           colorId={draftColor}
           selectedItems={draftItems}
-          carouselDragRef={carouselDragRef}
+          carouselDragSlotsRef={carouselDragSlotsRef}
           onStepSize={handleStepSize}
           onStepColor={handleStepColor}
           onToggleItem={handleToggleDraftItem}

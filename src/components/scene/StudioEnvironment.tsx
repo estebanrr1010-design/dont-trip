@@ -55,22 +55,22 @@ export function StudioEnvironment({
 
       <hemisphereLight args={['#FFFFFF', '#E6E8EE', 0.72]} />
 
-      {/* Key studio softbox — crisp cavity & item depth shadows */}
+      {/* Key studio softbox — crisp cavity & item depth shadows with generous normalBias (zero rib shadow-acne flicker!) */}
       <directionalLight
         position={[3.4, 6.8, 4.4]}
         intensity={1.52}
         color="#FFFDFB"
         castShadow
         shadow-mapSize={[2048, 2048]}
-        shadow-camera-near={1}
-        shadow-camera-far={18}
-        shadow-camera-left={-3.6}
-        shadow-camera-right={3.6}
-        shadow-camera-top={3.6}
-        shadow-camera-bottom={-3.6}
-        shadow-bias={-0.00022}
-        shadow-normalBias={0.016}
-        shadow-radius={4.5}
+        shadow-camera-near={2}
+        shadow-camera-far={16}
+        shadow-camera-left={-3.0}
+        shadow-camera-right={3.0}
+        shadow-camera-top={3.0}
+        shadow-camera-bottom={-3.0}
+        shadow-bias={-0.0004}
+        shadow-normalBias={0.032}
+        shadow-radius={4.0}
       />
 
       <directionalLight position={[-4.6, 4.2, -2.6]} intensity={0.54} color="#E9F0FF" />
@@ -151,14 +151,14 @@ export function StudioEnvironment({
         />
       </Environment>
 
-      {/* Single persistent soft studio ContactShadows (no key remounting, no harsh shadowMaterial wedge!) */}
+      {/* Single persistent soft studio ContactShadows (high-res 512px for zero flicker!) */}
       <ContactShadows
         position={[0, 0.002, 0]}
-        opacity={isClosedHero ? 0.5 : 0.44}
-        scale={6.6}
-        blur={isClosedHero ? 1.8 : 2.05}
+        opacity={isClosedHero ? 0.46 : 0.4}
+        scale={7.6}
+        blur={2.2}
         far={2.1}
-        resolution={256}
+        resolution={512}
         color="#15171F"
         frames={isAnimating ? Infinity : 2}
       />

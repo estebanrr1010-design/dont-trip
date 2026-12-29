@@ -2,6 +2,10 @@ import { useCallback, useEffect, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db, DEFAULT_PREFS } from './database';
 import { inferAssetCategory } from '../engine/itemCatalog';
+import {
+  normalizeSuitcaseColor,
+  normalizeSuitcaseStyle,
+} from '../engine/suitcaseConfig';
 import { soundEngine } from '../engine/soundEngine';
 import type {
   PackingItem,
@@ -55,7 +59,14 @@ export function usePackingStore() {
   );
 
   const liveTrips = useLiveQuery(
-    async (): Promise<Trip[]> => db.trips.orderBy('updatedAt').reverse().toArray(),
+    async (): Promise<Trip[]> => {
+      const rows = await db.trips.orderBy('updatedAt').reverse().toArray();
+      return rows.map((t) => ({
+        ...t,
+        suitcaseColor: normalizeSuitcaseColor(t.suitcaseColor),
+        suitcaseSize: normalizeSuitcaseStyle(t.suitcaseSize),
+      }));
+    },
     [],
   );
 
