@@ -62,21 +62,22 @@ function mulberry32(seed: number) {
 export function getItemArtworkTextures(): ItemArtworkTextures {
   if (cachedArtwork) return cachedArtwork;
 
-  // 1. Royal Navy & Gold Foil Passport Cover
+  // 1. Deep Royal Navy & 24k Gold Foil Passport Cover (true-to-life luxury contrast!)
   const [pMapC, pMap] = createCanvas(512, 680);
   const [pMetalC, pMetal] = createCanvas(512, 680);
 
   const pBg = pMap.createLinearGradient(0, 0, 512, 680);
-  pBg.addColorStop(0, '#1B387A');
-  pBg.addColorStop(1, '#122659');
+  pBg.addColorStop(0, '#0C235C');
+  pBg.addColorStop(0.55, '#071740');
+  pBg.addColorStop(1, '#040D26');
   pMap.fillStyle = pBg;
   pMap.fillRect(0, 0, 512, 680);
 
-  pMetal.fillStyle = '#080808';
+  pMetal.fillStyle = '#060606';
   pMetal.fillRect(0, 0, 512, 680);
 
-  pMap.strokeStyle = 'rgba(244, 208, 120, 0.34)';
-  pMap.lineWidth = 3;
+  pMap.strokeStyle = 'rgba(255, 212, 102, 0.48)';
+  pMap.lineWidth = 3.5;
   pMap.strokeRect(32, 32, 448, 616);
 
   const drawFoil = (ctx: CanvasRenderingContext2D, color: string) => {
@@ -125,8 +126,8 @@ export function getItemArtworkTextures(): ItemArtworkTextures {
     ctx.stroke();
   };
 
-  drawFoil(pMap, '#F5D076');
-  drawFoil(pMetal, '#F4F4F4');
+  drawFoil(pMap, '#FFD666');
+  drawFoil(pMetal, '#FFFFFF');
 
   const passportCoverMap = makeArtTex(pMapC, 1, 1, true);
   const passportCoverMetalness = makeArtTex(pMetalC, 1, 1, false);
@@ -245,43 +246,61 @@ export function getItemArtworkTextures(): ItemArtworkTextures {
   w.fill();
   const watchDialMap = makeArtTex(wC, 1, 1, true);
 
-  // 6. Vibrant Tablet / E-Reader Display Artwork
+  // 6. Rich Deep OLED Glass Tablet Display (vivid cobalt/violet/magenta ribbons — zero baby-blue pastel!)
   const [tbC, tb] = createCanvas(384, 512);
-  const tbGrad = tb.createLinearGradient(0, 0, 384, 512);
-  tbGrad.addColorStop(0, '#38BDF8');
-  tbGrad.addColorStop(0.55, '#6366F1');
-  tbGrad.addColorStop(1, '#EC4899');
-  tb.fillStyle = tbGrad;
+  const tbBg = tb.createLinearGradient(0, 0, 384, 512);
+  tbBg.addColorStop(0, '#070B1E');
+  tbBg.addColorStop(0.42, '#11256E');
+  tbBg.addColorStop(0.75, '#4C1D95');
+  tbBg.addColorStop(1, '#9D174D');
+  tb.fillStyle = tbBg;
   tb.fillRect(0, 0, 384, 512);
-  // Minimalist sunset wave wallpaper
-  tb.fillStyle = 'rgba(255,255,255,0.22)';
-  tb.beginPath();
-  tb.arc(270, 145, 72, 0, Math.PI * 2);
-  tb.fill();
-  tb.fillStyle = 'rgba(15, 23, 42, 0.25)';
-  tb.beginPath();
-  tb.moveTo(0, 355);
-  tb.quadraticCurveTo(120, 290, 230, 345);
-  tb.quadraticCurveTo(320, 390, 384, 330);
-  tb.lineTo(384, 512);
-  tb.lineTo(0, 512);
-  tb.closePath();
-  tb.fill();
+
+  // Luminous OLED silk light wave
+  const wave1 = tb.createRadialGradient(260, 175, 16, 250, 190, 210);
+  wave1.addColorStop(0, 'rgba(56, 189, 248, 0.85)');
+  wave1.addColorStop(0.45, 'rgba(37, 99, 235, 0.55)');
+  wave1.addColorStop(1, 'rgba(15, 23, 42, 0)');
+  tb.fillStyle = wave1;
+  tb.fillRect(0, 0, 384, 512);
+
+  const wave2 = tb.createRadialGradient(115, 365, 12, 130, 355, 190);
+  wave2.addColorStop(0, 'rgba(249, 115, 22, 0.9)');
+  wave2.addColorStop(0.45, 'rgba(219, 39, 119, 0.6)');
+  wave2.addColorStop(1, 'rgba(15, 23, 42, 0)');
+  tb.fillStyle = wave2;
+  tb.fillRect(0, 0, 384, 512);
+
+  // Sleek OLED clock typography
+  tb.fillStyle = 'rgba(255,255,255,0.92)';
+  tb.textAlign = 'center';
+  tb.font = '700 62px -apple-system, BlinkMacSystemFont, sans-serif';
+  tb.fillText('9:41', 192, 126);
+  // Dark glass edge bezel
+  tb.strokeStyle = '#05070E';
+  tb.lineWidth = 18;
+  tb.strokeRect(9, 9, 366, 494);
   const tabletScreenMap = makeArtTex(tbC, 1, 1, true);
 
-  // 7. Sunny Coral & Yellow SPF 50 Sunscreen Graphic
+  // 7. Rich Vivid Tangerine & Deep Navy SPF 50 Sunscreen Label
   const [ssC, ss] = createCanvas(256, 384);
-  ss.fillStyle = '#F97316';
+  const ssBg = ss.createLinearGradient(0, 0, 0, 384);
+  ssBg.addColorStop(0, '#EA580C');
+  ssBg.addColorStop(1, '#C2410C');
+  ss.fillStyle = ssBg;
   ss.fillRect(0, 0, 256, 384);
-  ss.fillStyle = '#FEF08A';
+  ss.fillStyle = '#FACC15';
   ss.beginPath();
-  ss.arc(128, 154, 52, 0, Math.PI * 2);
+  ss.arc(128, 148, 52, 0, Math.PI * 2);
   ss.fill();
   ss.fillStyle = '#FFFFFF';
-  ss.font = '700 44px -apple-system, BlinkMacSystemFont, sans-serif';
+  ss.font = '800 48px -apple-system, BlinkMacSystemFont, sans-serif';
   ss.textAlign = 'center';
   ss.textBaseline = 'middle';
   ss.fillText('SPF 50', 128, 268);
+  ss.fillStyle = '#FFF7ED';
+  ss.font = '600 20px -apple-system, BlinkMacSystemFont, sans-serif';
+  ss.fillText('BROAD SPECTRUM', 128, 316);
   const sunscreenLabelMap = makeArtTex(ssC, 1, 1, true);
 
   cachedArtwork = {

@@ -7,7 +7,10 @@ import {
   sampleZipperPerimeter,
   type SuitcaseFinishSpec,
 } from '../../engine/suitcaseConfig';
+import { getScannedPbrLibrary } from '../../engine/pbrTextures';
 import type { SuitcasePhase, SuitcaseSizeId } from '../../types';
+
+const _brushedNorScale = new THREE.Vector2(0.14, 0.14);
 
 interface ZipperSystemProps {
   finish: SuitcaseFinishSpec;
@@ -161,8 +164,9 @@ export function ZipperSystem({
   });
 
   const isTrunk = sizeId === 'trunk';
-  const pullMetalColor = isTrunk ? '#D4AF6A' : finish.zipperPullColor;
-  const teethMetalColor = isTrunk ? '#E2C37B' : finish.zipperTeethColor;
+  const pbr = useMemo(() => getScannedPbrLibrary(), []);
+  const pullMetalColor = isTrunk ? '#E6BE5E' : finish.zipperPullColor;
+  const teethMetalColor = isTrunk ? '#F0CE72' : finish.zipperTeethColor;
 
   return (
     <group name="zipper-system">
@@ -174,9 +178,9 @@ export function ZipperSystem({
       >
         <meshStandardMaterial
           color={teethMetalColor}
-          metalness={0.92}
-          roughness={0.2}
-          envMapIntensity={1.3}
+          metalness={0.97}
+          roughness={0.14}
+          envMapIntensity={2.3}
         />
       </instancedMesh>
 
@@ -188,19 +192,24 @@ export function ZipperSystem({
       >
         <meshStandardMaterial
           color={teethMetalColor}
-          metalness={0.92}
-          roughness={0.2}
-          envMapIntensity={1.3}
+          metalness={0.97}
+          roughness={0.14}
+          envMapIntensity={2.3}
         />
       </instancedMesh>
 
       <group ref={sliderGroupRef} name="zipper-pull">
         <RoundedBox args={[0.094, 0.046, 0.042]} radius={0.01} smoothness={3} castShadow>
-          <meshStandardMaterial
+          <meshPhysicalMaterial
             color={pullMetalColor}
-            metalness={0.88}
+            normalMap={pbr.brushedMetalNor}
+            normalScale={_brushedNorScale}
+            roughnessMap={pbr.brushedMetalRough}
+            metalness={0.95}
             roughness={0.22}
-            envMapIntensity={1.35}
+            clearcoat={0.3}
+            clearcoatRoughness={0.16}
+            envMapIntensity={2.0}
           />
         </RoundedBox>
         <RoundedBox
@@ -210,12 +219,17 @@ export function ZipperSystem({
           position={[0, 0, 0.026]}
           castShadow
         >
-          <meshStandardMaterial color={pullMetalColor} metalness={0.9} roughness={0.2} />
+          <meshPhysicalMaterial
+            color={pullMetalColor}
+            metalness={0.96}
+            roughness={0.16}
+            envMapIntensity={2.0}
+          />
         </RoundedBox>
         <group ref={pullTabRef} position={[0, -0.005, 0.038]} rotation={[-0.18, 0, 0]}>
           <mesh position={[0, -0.015, 0]} castShadow>
             <cylinderGeometry args={[0.011, 0.011, 0.022, 14]} />
-            <meshStandardMaterial color={pullMetalColor} metalness={0.92} roughness={0.18} />
+            <meshStandardMaterial color={pullMetalColor} metalness={0.96} roughness={0.15} envMapIntensity={2.0} />
           </mesh>
           <RoundedBox
             args={[0.05, 0.102, 0.015]}
@@ -224,11 +238,16 @@ export function ZipperSystem({
             position={[0, -0.068, 0]}
             castShadow
           >
-            <meshStandardMaterial
+            <meshPhysicalMaterial
               color={pullMetalColor}
-              metalness={0.88}
+              normalMap={pbr.brushedMetalNor}
+              normalScale={_brushedNorScale}
+              roughnessMap={pbr.brushedMetalRough}
+              metalness={0.95}
               roughness={0.22}
-              envMapIntensity={1.45}
+              clearcoat={0.32}
+              clearcoatRoughness={0.15}
+              envMapIntensity={2.05}
             />
           </RoundedBox>
           <RoundedBox
@@ -237,10 +256,12 @@ export function ZipperSystem({
             smoothness={2}
             position={[0, -0.082, 0.009]}
           >
-            <meshStandardMaterial
-              color={isTrunk ? '#6B4223' : '#1E293B'}
-              metalness={0.3}
-              roughness={0.4}
+            <meshPhysicalMaterial
+              color={isTrunk ? '#5C3419' : '#121826'}
+              normalMap={pbr.leatherNor}
+              roughness={0.45}
+              clearcoat={0.28}
+              metalness={0.12}
             />
           </RoundedBox>
         </group>

@@ -10,9 +10,13 @@ interface StudioEnvironmentProps {
 }
 
 /**
- * Pure/eggshell Apple keynote studio lighting rig with sculpted negative-fill flags
- * so vibrant items & suitcases keep crisp physical edge contrast against #FAFAFC.
- * Keeps a single persistent <ContactShadows> render target (zero GPU realloc thrash).
+ * Commercial-grade Apple / Rimowa product-photography studio lighting rig:
+ * - Pure white #FAFAFC backdrop kept visually serene while the HDRI reflection dome uses a
+ *   sculpted dark charcoal cyclorama punctured by high-intensity softbox strips & specular
+ *   kicker bars — giving brushed metals, anodized shells, glass screens, brass teeth, and
+ *   pebbled leather dramatic dark-to-bright specular reflections instead of flat gray wash.
+ * - Sculpted high-contrast key + cool back-rim lighting prevents pastel washout and gives
+ *   every surface rich 3D form modeling and deep, true-to-life color saturation.
  */
 export function StudioEnvironment({
   screen,
@@ -46,15 +50,16 @@ export function StudioEnvironment({
   return (
     <>
       <color attach="background" args={['#FAFAFC']} />
-      <fog attach="fog" args={['#FAFAFC', 15, 30]} />
+      <fog attach="fog" args={['#FAFAFC', 16, 32]} />
 
-      <hemisphereLight args={['#FFFFFF', '#E6E8EE', 0.72]} />
+      {/* Restrained cool/warm studio ambient — preserves shadow depth & vivid pigment saturation */}
+      <hemisphereLight args={['#F5F7FC', '#8C94A6', 0.28]} />
 
-      {/* Key studio softbox — crisp cavity & item depth shadows with generous normalBias (zero rib shadow-acne flicker!) */}
+      {/* Primary sculpted overhead-right studio key light (crisp form shadows without washing out top decks!) */}
       <directionalLight
-        position={[3.4, 6.8, 4.4]}
-        intensity={1.52}
-        color="#FFFDFB"
+        position={[4.2, 6.4, 4.2]}
+        intensity={1.98}
+        color="#FFFDF8"
         castShadow
         shadow-mapSize={[2048, 2048]}
         shadow-camera-near={2}
@@ -63,98 +68,118 @@ export function StudioEnvironment({
         shadow-camera-right={3.0}
         shadow-camera-top={3.0}
         shadow-camera-bottom={-3.0}
-        shadow-bias={-0.0004}
-        shadow-normalBias={0.032}
-        shadow-radius={4.0}
+        shadow-bias={-0.00035}
+        shadow-normalBias={0.03}
+        shadow-radius={3.4}
       />
 
-      <directionalLight position={[-4.6, 4.2, -2.6]} intensity={0.54} color="#E9F0FF" />
-      <directionalLight position={[-2.2, 2.8, 5.0]} intensity={0.44} color="#FFFBF6" />
+      {/* Crisp cool rear-left rim kicker — illuminates metallic edges, zipper teeth & item bevels */}
+      <directionalLight position={[-4.8, 4.4, -3.6]} intensity={1.25} color="#DCEBFF" />
 
-      {/* Sculpted offline Apple studio HDRI with intentional negative-fill flags for rich metallic & matte edge definition */}
+      {/* Subtle warm grazing side-front highlight for leather grain, fabric weave & front hardware */}
+      <directionalLight position={[-3.4, 2.2, 4.8]} intensity={0.42} color="#FFF7EE" />
+
+      {/* High-contrast dark-wall studio HDRI reflection map (256px PMREM: crisp softboxes, fast mobile startup!) */}
       <Environment resolution={256} frames={1}>
-        <color attach="background" args={['#D8DCE4']} />
-        {/* Overhead cyclorama softbox */}
+        {/* Deep architectural slate dome so metals, brass & clearcoat reflect rich dark-to-bright contrast */}
+        <color attach="background" args={['#222733']} />
+
+        {/* Overhead main cyclorama softbox (balanced intensity so top fabric/leather decks stay rich!) */}
         <Lightformer
           form="rect"
-          intensity={2.2}
+          intensity={3.15}
           color="#FFFFFF"
-          position={[0, 6.5, 0.8]}
+          position={[0.5, 6.6, 0.8]}
           rotation={[Math.PI / 2, 0, 0]}
-          scale={[13, 8.5, 1]}
+          scale={[10.5, 5.5, 1]}
         />
-        {/* Left cool specular strip */}
+
+        {/* Razor-sharp front-horizon specular kicker bar (paints crisp glossy reflections on shells, lenses & teeth!) */}
         <Lightformer
           form="rect"
-          intensity={1.85}
-          color="#F5F8FF"
-          position={[-6.5, 3.6, 2.2]}
-          rotation={[0, Math.PI / 2.2, 0]}
-          scale={[7, 6.5, 1]}
-        />
-        {/* Right warm key strip */}
-        <Lightformer
-          form="rect"
-          intensity={1.55}
-          color="#FFFBF5"
-          position={[6.5, 3.4, 2.4]}
-          rotation={[0, -Math.PI / 2.2, 0]}
-          scale={[7, 5.5, 1]}
-        />
-        {/* Front fill softbox */}
-        <Lightformer
-          form="rect"
-          intensity={1.15}
+          intensity={5.6}
           color="#FFFFFF"
-          position={[0, 2.8, 7.2]}
-          rotation={[0, Math.PI, 0]}
-          scale={[11, 4.5, 1]}
+          position={[0, 3.5, 6.8]}
+          rotation={[0.35, Math.PI, 0]}
+          scale={[12, 1.25, 1]}
         />
-        {/* Negative-fill studio flags (black cards) for crisp product bevel contrast & true Obsidian depth */}
+
+        {/* Left cool vertical studio softbox strip */}
+        <Lightformer
+          form="rect"
+          intensity={4.4}
+          color="#EBF3FF"
+          position={[-6.8, 3.4, 2.6]}
+          rotation={[0, Math.PI / 2.2, 0]}
+          scale={[5.2, 7.2, 1]}
+        />
+
+        {/* Right warm key reflector strip */}
+        <Lightformer
+          form="rect"
+          intensity={3.8}
+          color="#FFF7EC"
+          position={[6.8, 3.2, 2.8]}
+          rotation={[0, -Math.PI / 2.2, 0]}
+          scale={[5.0, 6.2, 1]}
+        />
+
+        {/* Back-top rim accent lightformer for crisp upper bevel sheen */}
+        <Lightformer
+          form="rect"
+          intensity={4.8}
+          color="#EEF5FF"
+          position={[0, 5.2, -6.2]}
+          rotation={[Math.PI / 5, 0, 0]}
+          scale={[12, 2.2, 1]}
+        />
+
+        {/* Deep negative-fill black studio flags for unmistakable metallic & glossy bevel separation */}
         <Lightformer
           form="rect"
           intensity={1}
-          color="#1D2028"
-          position={[0, 0.3, -7]}
+          color="#090B10"
+          position={[0, 0.4, -7.2]}
           rotation={[0, 0, 0]}
-          scale={[16, 3.2, 1]}
+          scale={[16, 4.4, 1]}
         />
         <Lightformer
           form="rect"
           intensity={1}
-          color="#23262F"
-          position={[-7.2, 0.4, -1.5]}
+          color="#0C0E14"
+          position={[-7.4, 0.5, -1.6]}
           rotation={[0, Math.PI / 2, 0]}
-          scale={[8, 2.8, 1]}
+          scale={[9, 3.6, 1]}
         />
         <Lightformer
           form="rect"
           intensity={1}
-          color="#23262F"
-          position={[7.2, 0.4, -1.5]}
+          color="#0C0E14"
+          position={[7.4, 0.5, -1.6]}
           rotation={[0, -Math.PI / 2, 0]}
-          scale={[8, 2.8, 1]}
+          scale={[9, 3.6, 1]}
         />
-        {/* Soft studio floor bounce */}
+
+        {/* Balanced mid-tone studio floor bounce so lower anodized bumpers keep rich metallic depth! */}
         <Lightformer
           form="rect"
-          intensity={1.15}
-          color="#ECEEF2"
-          position={[0, -4.5, 0]}
+          intensity={0.95}
+          color="#9CA4B5"
+          position={[0, -4.6, 0]}
           rotation={[-Math.PI / 2, 0, 0]}
           scale={[18, 18, 1]}
         />
       </Environment>
 
-      {/* Single persistent soft studio ContactShadows (high-res 512px for zero flicker!) */}
+      {/* Grounded studio contact shadow (256px soft blur: smooth & 60fps on iOS Safari!) */}
       <ContactShadows
         position={[0, 0.002, 0]}
-        opacity={isClosedHero ? 0.46 : 0.4}
+        opacity={isClosedHero ? 0.54 : 0.46}
         scale={7.6}
-        blur={2.2}
+        blur={2.0}
         far={2.1}
-        resolution={512}
-        color="#15171F"
+        resolution={256}
+        color="#12151E"
         frames={isAnimating ? Infinity : 2}
       />
     </>

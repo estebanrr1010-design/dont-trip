@@ -30,9 +30,12 @@ interface SuitcaseModelProps {
   };
 }
 
-const _normalScaleSubtle = new THREE.Vector2(0.36, 0.36);
-const _normalScaleFabric = new THREE.Vector2(0.65, 0.65);
-const _normalScaleLeather = new THREE.Vector2(0.75, 0.75);
+const _normalScaleSubtle = new THREE.Vector2(0.55, 0.55);
+const _normalScaleLining = new THREE.Vector2(1.15, 1.15);
+const _normalScaleMetal = new THREE.Vector2(0.12, 0.12);
+const _normalScaleTrunkShell = new THREE.Vector2(0.92, 0.92);
+const _normalScaleFabric = new THREE.Vector2(1.28, 1.28);
+const _normalScaleLeather = new THREE.Vector2(1.22, 1.22);
 const _targetScaleVec = new THREE.Vector3();
 
 const CAROUSEL_SPACING = 6.1;
@@ -395,37 +398,45 @@ export function SuitcaseModel({
     }
   });
 
-  // Zero-flicker photogrammetry PBR materials calibrated specifically per suitcase archetype!
+  // Hyper-realistic PBR outer shell materials calibrated distinctly per suitcase archetype!
   const shellMaterialProps = useMemo(() => {
     if (isSoftShell) {
+      // Subtle deep-toned Cordura ballistic nylon sheen (keeps top crown rich & dark, zero milky washout!)
+      const sheenCol = new THREE.Color(finish.shellColor).offsetHSL(0, 0.08, 0.05);
       return {
         color: finish.shellColor,
-        map: pbr.linenDiff,
-        normalMap: pbr.linenNor,
+        map: pbr.ballisticDiff,
+        normalMap: pbr.ballisticNor,
         normalScale: _normalScaleFabric,
-        roughnessMap: pbr.linenRough,
-        roughness: 0.88,
-        metalness: 0.02,
+        roughnessMap: pbr.ballisticRough,
+        roughness: 0.86,
+        metalness: 0.03,
+        sheen: 0.18,
+        sheenRoughness: 0.55,
+        sheenColor: sheenCol,
         clearcoat: 0.0,
         clearcoatRoughness: 0.8,
-        envMapIntensity: 0.55,
+        envMapIntensity: 0.65,
       };
     }
     if (isTrunk) {
       return {
         color: finish.shellColor,
+        map: pbr.leatherDiff,
         normalMap: pbr.leatherNor,
-        normalScale: _normalScaleSubtle,
-        roughness: finish.shellRoughness + 0.08,
-        metalness: 0.05,
-        clearcoat: 0.16,
-        clearcoatRoughness: 0.38,
-        envMapIntensity: finish.shellEnvIntensity * 0.88,
+        normalScale: _normalScaleTrunkShell,
+        roughnessMap: pbr.leatherRough,
+        roughness: 0.44,
+        metalness: 0.08,
+        clearcoat: 0.34,
+        clearcoatRoughness: 0.24,
+        envMapIntensity: 1.25,
       };
     }
-    // Hard-Shell: pure ultra-clean smooth satin/gloss finish (zero noisy bump shimmer!)
+    // Hard-Shell: Aerospace lacquered polycarbonate / anodized metallic sheen with fine micro-roughness!
     return {
       color: finish.shellColor,
+      roughnessMap: pbr.polyMicroRough,
       metalness: finish.shellMetalness,
       roughness: finish.shellRoughness,
       clearcoat: finish.shellClearcoat,
@@ -434,28 +445,51 @@ export function SuitcaseModel({
     };
   }, [finish, isSoftShell, isTrunk, pbr]);
 
+  // Silky brushed anodized titanium-silver (Hard-Shell/Duffel) OR solid brushed antique brass (Vintage Trunk)
   const hardwareMaterialProps = useMemo(
     () => ({
-      color: isTrunk ? '#D4AF6A' : finish.hardwareColor,
-      metalness: isTrunk ? 0.92 : finish.hardwareMetalness,
-      roughness: isTrunk ? 0.24 : finish.hardwareRoughness,
-      envMapIntensity: 1.25,
+      color: isTrunk ? '#E4BD5C' : finish.hardwareColor,
+      normalMap: pbr.brushedMetalNor,
+      normalScale: _normalScaleMetal,
+      roughnessMap: pbr.brushedMetalRough,
+      metalness: isTrunk ? 0.96 : 0.92,
+      roughness: isTrunk ? 0.24 : 0.3,
+      envMapIntensity: isTrunk ? 1.75 : 1.5,
     }),
-    [finish, isTrunk],
+    [finish, isTrunk, pbr],
   );
 
+  // Burnished full-grain cognac saddle leather with rich pore normal & waxed sheen
   const leatherStrapMaterialProps = useMemo(
     () => ({
-      color: '#F2CA9E',
+      color: '#D89E68',
       map: pbr.brownLeatherDiff,
       normalMap: pbr.brownLeatherNor,
       normalScale: _normalScaleLeather,
       roughnessMap: pbr.brownLeatherRough,
-      roughness: 0.72,
-      metalness: 0.04,
-      envMapIntensity: 0.85,
+      roughness: 0.62,
+      metalness: 0.05,
+      envMapIntensity: 1.05,
     }),
     [pbr],
+  );
+
+  // Tactile woven interior cavity fabric lining (crisp visible herringbone/linen texture!)
+  const interiorLiningProps = useMemo(
+    () => ({
+      color: finish.interiorLining,
+      map: pbr.liningDiff,
+      normalMap: pbr.liningNor,
+      normalScale: _normalScaleLining,
+      roughnessMap: pbr.liningRough,
+      roughness: 0.9,
+      metalness: 0.01,
+      sheen: 0.14,
+      sheenRoughness: 0.72,
+      sheenColor: '#EDEAE4',
+      envMapIntensity: 0.55,
+    }),
+    [finish.interiorLining, pbr],
   );
 
   const interiorZipColor = finish.id === 'black' ? '#363942' : finish.interiorTrim;
@@ -659,16 +693,10 @@ export function SuitcaseModel({
           />
         </mesh>
 
-        {/* --- BOTTOM CAVITY INTERIOR (REAL PHOTOGRAMMETRY LINEN LINING, ZERO Z-FIGHTING!) --- */}
+        {/* --- BOTTOM CAVITY INTERIOR (WOVEN PHOTOGRAMMETRY LINING & NYLON WEBBING STRAPS) --- */}
         <group name="bottom-interior">
           <mesh geometry={geometries.liningFloorGeo} position={[0, 0.084, 0]} receiveShadow>
-            <meshStandardMaterial
-              color={finish.interiorLining}
-              roughness={0.92}
-              metalness={0.01}
-              normalMap={pbr.linenNor}
-              normalScale={_normalScaleSubtle}
-            />
+            <meshPhysicalMaterial {...interiorLiningProps} />
           </mesh>
 
           {[-0.24, 0.24].map((rz, idx) => (
@@ -680,13 +708,7 @@ export function SuitcaseModel({
               position={[0.12, 0.106, rz]}
               receiveShadow
             >
-              <meshStandardMaterial
-                color={finish.interiorLining}
-                roughness={0.93}
-                metalness={0.01}
-                normalMap={pbr.linenNor}
-                normalScale={_normalScaleSubtle}
-              />
+              <meshPhysicalMaterial {...interiorLiningProps} />
             </RoundedBox>
           ))}
 
@@ -697,17 +719,17 @@ export function SuitcaseModel({
           </mesh>
 
           <mesh geometry={geometries.liningWallGeo} position={[0, 0.092, 0]} receiveShadow>
-            <meshStandardMaterial
-              color={finish.interiorLining}
-              roughness={0.92}
-              metalness={0.01}
-              normalMap={pbr.linenNor}
-              normalScale={_normalScaleSubtle}
-            />
+            <meshPhysicalMaterial {...interiorLiningProps} />
           </mesh>
 
           <mesh geometry={geometries.trimRingGeo} position={[0, H - 0.018, 0]} receiveShadow>
-            <meshStandardMaterial color={finish.interiorTrim} roughness={0.85} metalness={0.04} />
+            <meshStandardMaterial
+              color={finish.interiorTrim}
+              normalMap={pbr.liningNor}
+              normalScale={_normalScaleSubtle}
+              roughness={0.84}
+              metalness={0.04}
+            />
           </mesh>
 
           {[-0.95, 0.95].map((sx, idx) => (
@@ -715,9 +737,11 @@ export function SuitcaseModel({
               <RoundedBox args={[0.044, 0.012, 1.12]} radius={0.004} smoothness={2} receiveShadow>
                 <meshStandardMaterial
                   color={isTrunk ? '#8C5B36' : finish.strapColor}
-                  roughness={0.84}
+                  map={pbr.knitDiff}
                   normalMap={pbr.denimNor}
-                  normalScale={_normalScaleSubtle}
+                  normalScale={_normalScaleLining}
+                  roughnessMap={pbr.denimRough}
+                  roughness={0.82}
                 />
               </RoundedBox>
               <RoundedBox
@@ -1254,13 +1278,7 @@ export function SuitcaseModel({
           {/* Interior lining & mesh divider visible cleanly as lid closes */}
           <group name="lid-interior">
             <mesh geometry={geometries.liningFloorGeo} position={[0, 0.354, 0]} receiveShadow>
-              <meshStandardMaterial
-                color={finish.interiorLining}
-                roughness={0.92}
-                metalness={0.01}
-                normalMap={pbr.linenNor}
-                normalScale={_normalScaleSubtle}
-              />
+              <meshPhysicalMaterial {...interiorLiningProps} />
             </mesh>
             <mesh geometry={geometries.dividerFrameGeo} position={[0, 0.052, 0]} receiveShadow>
               <meshStandardMaterial color={finish.dividerMesh} roughness={0.89} />
@@ -1297,6 +1315,9 @@ interface SpinnerWheelProps {
   position: [number, number, number];
   hardwareProps: {
     color: string;
+    normalMap?: THREE.Texture;
+    normalScale?: THREE.Vector2;
+    roughnessMap?: THREE.Texture;
     metalness: number;
     roughness: number;
     envMapIntensity: number;

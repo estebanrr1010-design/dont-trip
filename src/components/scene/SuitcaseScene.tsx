@@ -356,14 +356,14 @@ export function SuitcaseScene({
       <Canvas
         shadows
         dpr={[1, 2]}
-        /* Raised near plane = 0.5 (5x WebGL depth precision) + AgXToneMapping for rich, vibrant, non-muted colors! */
+        /* Raised near plane = 0.5 (5x WebGL depth precision) + ACESFilmicToneMapping for deep, rich, photorealistic contrast! */
         camera={{ fov: 35, near: 0.5, far: 45, position: [1.5, 2.2, 4.4] }}
         gl={{
           antialias: true,
           alpha: true,
           powerPreference: 'high-performance',
-          toneMapping: THREE.AgXToneMapping,
-          toneMappingExposure: 1.04,
+          toneMapping: THREE.ACESFilmicToneMapping,
+          toneMappingExposure: 1.0,
         }}
         style={{ touchAction: 'none', width: '100%', height: '100%' }}
       >
