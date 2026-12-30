@@ -4,9 +4,9 @@ import * as THREE from 'three';
 import { AssetLoader } from '../../engine/AssetLoader';
 import {
   CATEGORY_BOTTOM_OFFSET,
-  computeHoverSlot,
-  computePackedSlot,
+  type HoverSlot,
   isInsideDropZone,
+  resolvePackedSlot,
 } from '../../engine/packingLayout';
 import { soundEngine } from '../../engine/soundEngine';
 import { ProceduralItemMesh } from './ProceduralItems';
@@ -15,8 +15,7 @@ import type { PackingItem, SuitcasePhase } from '../../types';
 
 interface DraggableItemProps {
   item: PackingItem;
-  unpackedIndex: number;
-  totalUnpacked: number;
+  hoverSlot: HoverSlot;
   sizeScale: [number, number, number];
   isPortrait: boolean;
   phase: SuitcasePhase;
@@ -24,7 +23,7 @@ interface DraggableItemProps {
   labelBridgeRef: React.MutableRefObject<ProjectedLabelHandle | null>;
   onDragStart: (itemId: number) => void;
   onDragZoneChange: (inZone: boolean) => void;
-  onDragEnd: (itemId: number, droppedInside: boolean) => void;
+  onDragEnd: (itemId: number, droppedInside: boolean, dropCoords?: { x: number; z: number }) => void;
   onToggleUnpack: (itemId: number) => void;
 }
 
@@ -48,8 +47,7 @@ const _projVec = new THREE.Vector3();
  */
 export function DraggableItem({
   item,
-  unpackedIndex,
-  totalUnpacked,
+  hoverSlot,
   sizeScale,
   isPortrait,
   phase,
@@ -71,19 +69,26 @@ export function DraggableItem({
   const inZoneRef = useRef(false);
   const rawPlaneHitRef = useRef(new THREE.Vector3());
   const grabOffsetRef = useRef(new THREE.Vector3());
+  const lastDragCoordsRef = useRef<{ x: number; z: number }>({ x: 0, z: 0 });
   const initializedRef = useRef(false);
 
   const prevPackedRef = useRef(item.packed);
   const settleArcRef = useRef(0);
 
-  const hoverSlot = useMemo(
-    () => computeHoverSlot(unpackedIndex, totalUnpacked, isPortrait),
-    [unpackedIndex, totalUnpacked, isPortrait],
-  );
-
   const packedSlot = useMemo(
-    () => computePackedSlot(item.slotIndex, sizeScale, item.category),
-    [item.slotIndex, sizeScale, item.category],
+    () => resolvePackedSlot(item, sizeScale),
+    [
+      item.id,
+      item.slotIndex,
+      item.category,
+      item.dropX,
+      item.dropZ,
+      item.packedY,
+      item.dropYaw,
+      item.dropTiltX,
+      item.dropTiltZ,
+      sizeScale,
+    ],
   );
 
   useEffect(() => {
@@ -225,6 +230,7 @@ export function DraggableItem({
           clampZMin,
           clampZMax,
         );
+        lastDragCoordsRef.current = { x: candX, z: candZ };
         const nowInZone = isInsideDropZone(candX, candZ, sizeScale, 0.24, candY);
 
         if (nowInZone !== inZoneRef.current) {
@@ -243,6 +249,9 @@ export function DraggableItem({
         return;
       }
       const droppedIn = inZoneRef.current;
+      const dropPos = groupRef.current
+        ? { x: groupRef.current.position.x, z: groupRef.current.position.z }
+        : lastDragCoordsRef.current;
       const pid = activePointerIdRef.current;
       draggingRef.current = false;
       activePointerIdRef.current = null;
@@ -256,7 +265,7 @@ export function DraggableItem({
           // Ignore synthetic events
         }
       }
-      onDragEnd(itemId, droppedIn);
+      onDragEnd(itemId, droppedIn, dropPos);
     };
 
     window.addEventListener('pointermove', handleMove, { passive: true });
@@ -336,21 +345,20 @@ export function DraggableItem({
         if (nowInZone) soundEngine.playDropZoneHover();
       }
 
-      // Track 1:1 under finger while clamping cleanly ABOVE the glowing blue suitcase rim (>= 0.66)!
-      const snappedX = nowInZone ? THREE.MathUtils.lerp(desiredX, desiredX * 0.9, 0.22) : desiredX;
-      const snappedZ = nowInZone ? THREE.MathUtils.lerp(desiredZ, desiredZ * 0.86, 0.24) : desiredZ;
+      // Track 1:1 right under the pointer so items land in the exact spot you drop them!
+      lastDragCoordsRef.current = { x: desiredX, z: desiredZ };
       const targetY = nowInZone
-        ? THREE.MathUtils.clamp(desiredY, 0.68, 0.92)
-        : THREE.MathUtils.clamp(desiredY, 0.72, 2.55);
+        ? THREE.MathUtils.clamp(desiredY, 0.66, 0.9)
+        : THREE.MathUtils.clamp(desiredY, 0.72, 2.75);
 
-      _targetPos.set(snappedX, targetY, snappedZ);
+      _targetPos.set(desiredX, targetY, desiredZ);
       const followRate = 1 - Math.exp(-24 * dt);
       group.position.lerp(_targetPos, followRate);
 
       const targetRotX = nowInZone ? 0.04 : 0.16;
       const targetRotY = nowInZone ? 0 : hoverSlot.rotation[1] * 0.4;
       const targetRotZ = THREE.MathUtils.clamp(
-        (group.position.x - snappedX) * 0.32,
+        (group.position.x - desiredX) * 0.32,
         -0.22,
         0.22,
       );
@@ -390,9 +398,10 @@ export function DraggableItem({
       group.scale.lerp(_targetScale, 1 - Math.exp(-12 * dt));
     } else {
       const bobY = Math.sin(t * hoverSlot.bobSpeed + hoverSlot.bobPhase) * hoverSlot.bobAmp;
+      const driftX = Math.cos(t * 0.55 + hoverSlot.driftPhase) * 0.014;
       const hoverLift = hoveredRef.current ? 0.06 : 0;
       _targetPos.set(
-        hoverSlot.position[0],
+        hoverSlot.position[0] + driftX,
         hoverSlot.position[1] + bobY + hoverLift,
         hoverSlot.position[2],
       );

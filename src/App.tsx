@@ -8,6 +8,7 @@ import { usePackingStore } from './db/usePackingStore';
 import { SUITCASE_SIZES } from './engine/suitcaseConfig';
 import type {
   AppScreen,
+  DropPlacement,
   SuitcaseColorId,
   SuitcasePhase,
   SuitcaseSizeId,
@@ -222,8 +223,8 @@ export default function App() {
   );
 
   const handlePackItem = useCallback(
-    (itemId: number) => {
-      void setItemPacked(itemId, true);
+    (itemId: number, placement: DropPlacement) => {
+      void setItemPacked(itemId, true, placement);
     },
     [setItemPacked],
   );

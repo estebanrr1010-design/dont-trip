@@ -10,6 +10,7 @@ import { CameraController } from './CameraController';
 import type { ProjectedLabelHandle } from './labelBridge';
 import type {
   AppScreen,
+  DropPlacement,
   PackingItem,
   SuitcaseColorId,
   SuitcasePhase,
@@ -25,7 +26,7 @@ export interface SuitcaseSceneProps {
   /** Live 1:1 normalized swipe drag delta (-1..+1 slots) during Setup carousel drag */
   carouselDragSlotsRef: React.MutableRefObject<number>;
   onPhaseChange: (nextPhase: SuitcasePhase) => void;
-  onPackItem: (itemId: number) => void;
+  onPackItem: (itemId: number, placement: DropPlacement) => void;
   onUnpackItem: (itemId: number) => void;
   onDraggingItemChange: (isDragging: boolean) => void;
   onZipProgressChange: (progress: number) => void;
@@ -346,7 +347,8 @@ export function SuitcaseScene({
   const showItems = screen === 'packing';
   const isStyleCarousel = screen === 'setup_style';
   const isColorCarousel = screen === 'setup_color';
-  const unpackedCount = items.reduce((acc, item) => acc + (item.packed ? 0 : 1), 0);
+  // Frame camera stably against the full cloud count so dropping one item never jerks the camera!
+  const cloudFrameCount = Math.max(1, items.length);
 
   return (
     <div
@@ -396,7 +398,7 @@ export function SuitcaseScene({
           screen={screen}
           phase={phase}
           sizeId={sizeId}
-          unpackedCount={unpackedCount}
+          unpackedCount={cloudFrameCount}
           isDraggingItem={isDraggingItem}
           zipProgressRef={zipProgressRef}
         />

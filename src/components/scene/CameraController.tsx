@@ -75,24 +75,25 @@ export function CameraController({
       return;
     }
 
-    // 2. Main Packing Screen — Lowered Suitcase + Full Multi-Row Item Gallery Above!
+    // 2. Main Packing Screen — Lowered Suitcase + Full Organic Floating Cloud Above!
     if (phase === 'open') {
       const metrics = getGalleryLayoutMetrics(Math.max(1, unpackedCount), isPortrait);
       const extraRows = Math.max(0, metrics.rows - (isPortrait ? 2 : 1));
 
-      // Lower the suitcase cleanly toward the bottom edge without clipping behind the bottom counter pill!
+      // Center vertically so the open suitcase sits low near the bottom AND the topmost floating
+      // cloud item always has generous headroom below the top viewport edge (even with 12-18+ items!)
       const targetY = isPortrait
-        ? 1.36 + extraRows * 0.24
-        : 1.06 + extraRows * 0.16;
+        ? 1.38 + extraRows * 0.22
+        : Math.max(1.12, (metrics.topRowY + 0.42) * 0.48);
 
-      const gallerySpanH = (metrics.topRowY + 0.52) - (-0.25);
+      const gallerySpanH = (metrics.topRowY + (isPortrait ? 0.6 : 0.78)) - (-0.25);
       const neededW = Math.max(
         (isPortrait ? 2.58 : 3.55) * sizeBoost,
-        metrics.spreadXMax + (isPortrait ? 0.92 : 1.05),
+        metrics.spreadXMax + (isPortrait ? 0.88 : 1.05),
       );
       const neededH = Math.max(
-        (isPortrait ? 3.58 : 3.35) * sizeBoost,
-        gallerySpanH * (isPortrait ? 1.15 : 1.18),
+        (isPortrait ? 3.62 : 3.45) * sizeBoost,
+        gallerySpanH * (isPortrait ? 1.15 : 1.22),
       );
       const dist = Math.max(5.55 * sizeBoost, neededW / (2 * tanHalfH), neededH / (2 * tanHalfV));
 

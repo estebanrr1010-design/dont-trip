@@ -8,6 +8,7 @@ import {
 } from '../engine/suitcaseConfig';
 import { soundEngine } from '../engine/soundEngine';
 import type {
+  DropPlacement,
   PackingItem,
   SuitcaseColorId,
   SuitcaseSizeId,
@@ -191,40 +192,73 @@ export function usePackingStore() {
     [],
   );
 
-  const setItemPacked = useCallback(async (itemId: number, packed: boolean) => {
-    const item = await db.items.get(itemId);
-    if (!item) return;
+  const setItemPacked = useCallback(
+    async (itemId: number, packed: boolean, placement?: DropPlacement) => {
+      const item = await db.items.get(itemId);
+      if (!item) return;
 
-    let slotIndex = item.slotIndex;
-    if (packed) {
-      const packedSiblings = await db.items
-        .where('tripId')
-        .equals(item.tripId)
-        .filter((sibling) => sibling.packed && sibling.id !== itemId)
-        .toArray();
-      const usedSlots = new Set(packedSiblings.map((s) => s.slotIndex));
-      let nextSlot = 0;
-      while (usedSlots.has(nextSlot)) nextSlot++;
-      slotIndex = nextSlot;
-    }
+      let slotIndex = item.slotIndex;
+      if (packed) {
+        const packedSiblings = await db.items
+          .where('tripId')
+          .equals(item.tripId)
+          .filter((sibling) => sibling.packed && sibling.id !== itemId)
+          .toArray();
+        const usedSlots = new Set(packedSiblings.map((s) => s.slotIndex));
+        let nextSlot = 0;
+        while (usedSlots.has(nextSlot)) nextSlot++;
+        slotIndex = nextSlot;
 
-    await db.items.update(itemId, { packed, slotIndex });
-    await db.trips.update(item.tripId, { updatedAt: Date.now() });
+        await db.items.update(itemId, {
+          packed: true,
+          slotIndex,
+          dropX: placement?.x,
+          dropZ: placement?.z,
+          packedY: placement?.y,
+          dropYaw: placement?.yaw,
+          dropTiltX: placement?.tiltX,
+          dropTiltZ: placement?.tiltZ,
+        });
+      } else {
+        await db.items.update(itemId, {
+          packed: false,
+          slotIndex,
+          dropX: undefined,
+          dropZ: undefined,
+          packedY: undefined,
+          dropYaw: undefined,
+          dropTiltX: undefined,
+          dropTiltZ: undefined,
+        });
+      }
 
-    const currentPrefs = (await db.preferences.get('default')) ?? DEFAULT_PREFS;
-    if (!currentPrefs.hasDraggedBefore && packed) {
-      await db.preferences.put({
-        ...currentPrefs,
-        hasDraggedBefore: true,
-      });
-    }
-  }, []);
+      await db.trips.update(item.tripId, { updatedAt: Date.now() });
+
+      const currentPrefs = (await db.preferences.get('default')) ?? DEFAULT_PREFS;
+      if (!currentPrefs.hasDraggedBefore && packed) {
+        await db.preferences.put({
+          ...currentPrefs,
+          hasDraggedBefore: true,
+        });
+      }
+    },
+    [],
+  );
 
   const unpackAll = useCallback(async (tripId: number) => {
     const tripItems = await db.items.where('tripId').equals(tripId).toArray();
     await Promise.all(
       tripItems.map((item, idx) =>
-        db.items.update(item.id, { packed: false, slotIndex: idx }),
+        db.items.update(item.id, {
+          packed: false,
+          slotIndex: idx,
+          dropX: undefined,
+          dropZ: undefined,
+          packedY: undefined,
+          dropYaw: undefined,
+          dropTiltX: undefined,
+          dropTiltZ: undefined,
+        }),
       ),
     );
     await db.trips.update(tripId, { isCompleted: false, updatedAt: Date.now() });

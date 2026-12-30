@@ -57,6 +57,15 @@ export interface Trip {
   updatedAt: number;
 }
 
+export interface DropPlacement {
+  x: number;
+  z: number;
+  y?: number;
+  yaw?: number;
+  tiltX?: number;
+  tiltZ?: number;
+}
+
 export interface PackingItem {
   id: number;
   tripId: number;
@@ -65,6 +74,13 @@ export interface PackingItem {
   packed: boolean;
   slotIndex: number;
   createdAt: number;
+  /** Exact organic drop placement inside the suitcase cavity (optional for backwards compatibility) */
+  dropX?: number;
+  dropZ?: number;
+  packedY?: number;
+  dropYaw?: number;
+  dropTiltX?: number;
+  dropTiltZ?: number;
 }
 
 export interface UserPreferences {
