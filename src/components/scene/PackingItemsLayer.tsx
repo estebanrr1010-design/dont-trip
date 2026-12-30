@@ -48,10 +48,10 @@ export function PackingItemsLayer({
 
   const [activeDragId, setActiveDragId] = useState<number | null>(null);
 
-  // Organic un-ordered 3D floating cloud keyed stably by item.id so items float naturally
-  // in no particular grid order AND never jump/reshuffle when you pack another item!
+  // Organic un-ordered, strictly non-overlapping 3D floating cloud keyed stably by item.id
+  // so items float naturally without stepping on each other AND never jump when packing!
   const cloudSlots = useMemo(
-    () => computeFloatingCloudLayout(items, isPortrait),
+    () => computeFloatingCloudLayout(items, isPortrait).slots,
     [items, isPortrait],
   );
 

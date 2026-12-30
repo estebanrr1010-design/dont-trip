@@ -2,55 +2,69 @@
   <defs>
     <linearGradient id="bg-light" x1="0" y1="0" x2="0" y2="1">
       <stop offset="0%" stop-color="#FFFFFF" />
-      <stop offset="52%" stop-color="#EEF1F8" />
-      <stop offset="100%" stop-color="#D7DDEA" />
+      <stop offset="68%" stop-color="#F5F6FA" />
+      <stop offset="100%" stop-color="#E7EAEF" />
     </linearGradient>
     <linearGradient id="bg-dark" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0%" stop-color="#282C38" />
-      <stop offset="48%" stop-color="#171922" />
-      <stop offset="100%" stop-color="#0B0C11" />
+      <stop offset="0%" stop-color="#292B33" />
+      <stop offset="52%" stop-color="#191B21" />
+      <stop offset="100%" stop-color="#0E1014" />
     </linearGradient>
-    <linearGradient id="case-grad" x1="0.12" y1="0" x2="0.88" y2="1">
-      <stop offset="0%" stop-color="#5AA0FF" />
-      <stop offset="42%" stop-color="#2563EB" />
-      <stop offset="100%" stop-color="#13317C" />
+    <linearGradient id="case-light" x1="0.15" y1="0" x2="0.85" y2="1">
+      <stop offset="0%" stop-color="#3A3D46" />
+      <stop offset="40%" stop-color="#22242B" />
+      <stop offset="100%" stop-color="#111216" />
     </linearGradient>
-    <linearGradient id="gloss-arc" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.62" />
+    <linearGradient id="case-dark" x1="0.15" y1="0" x2="0.85" y2="1">
+      <stop offset="0%" stop-color="#FFFFFF" />
+      <stop offset="48%" stop-color="#E5E8F0" />
+      <stop offset="100%" stop-color="#C2C8D5" />
+    </linearGradient>
+    <linearGradient id="gloss-light" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.28" />
       <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0" />
     </linearGradient>
-    <linearGradient id="chrome" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0%" stop-color="#94A3B8" />
-      <stop offset="50%" stop-color="#64748B" />
-      <stop offset="100%" stop-color="#334155" />
+    <linearGradient id="gloss-dark" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.65" />
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0" />
     </linearGradient>
-    <clipPath id="icon-clip">
-      <rect x="0" y="0" width="512" height="512" rx="112" />
+    <clipPath id="squircle">
+      <rect x="0" y="0" width="512" height="512" rx="116" />
     </clipPath>
-    <clipPath id="case-clip">
-      <rect x="118" y="152" width="276" height="248" rx="56" />
+    <clipPath id="shell-clip">
+      <rect x="108" y="168" width="296" height="228" rx="52" />
     </clipPath>
   </defs>
   <style>
-    .bg-l { opacity: 1; }
-    .bg-d { opacity: 0; }
+    .theme-light { opacity: 1; }
+    .theme-dark { opacity: 0; }
     @media (prefers-color-scheme: dark) {
-      .bg-l { opacity: 0; }
-      .bg-d { opacity: 1; }
+      .theme-light { opacity: 0; }
+      .theme-dark { opacity: 1; }
     }
   </style>
-  <g clip-path="url(#icon-clip)">
-    <rect class="bg-l" width="512" height="512" fill="url(#bg-light)" />
-    <rect class="bg-d" width="512" height="512" fill="url(#bg-dark)" />
-    <path d="M196 158 V116 C196 96 212 80 232 80 H280 C300 80 316 96 316 116 V158" fill="none" stroke="url(#chrome)" stroke-width="26" stroke-linecap="round" />
-    <rect x="118" y="152" width="276" height="248" rx="56" fill="url(#case-grad)" />
-    <g clip-path="url(#case-clip)">
-      <ellipse cx="256" cy="145" rx="190" ry="118" fill="url(#gloss-arc)" />
-      <rect x="174" y="196" width="24" height="160" rx="12" fill="#FFFFFF" opacity="0.28" />
-      <rect x="244" y="196" width="24" height="160" rx="12" fill="#FFFFFF" opacity="0.28" />
-      <rect x="314" y="196" width="24" height="160" rx="12" fill="#FFFFFF" opacity="0.28" />
-      <rect x="348" y="256" width="26" height="40" rx="8" fill="#EF4444" />
+  <g clip-path="url(#squircle)">
+    <g class="theme-light">
+      <rect width="512" height="512" fill="url(#bg-light)" />
+      <path d="M196 174 V134 C196 112 213 96 235 96 H277 C299 96 316 112 316 134 V174" fill="none" stroke="#252830" stroke-width="24" stroke-linecap="round" />
+      <rect x="108" y="168" width="296" height="228" rx="52" fill="url(#case-light)" />
+      <g clip-path="url(#shell-clip)">
+        <ellipse cx="256" cy="154" rx="196" ry="104" fill="url(#gloss-light)" />
+        <rect x="186" y="210" width="12" height="144" rx="6" fill="#000000" opacity="0.28" />
+        <rect x="314" y="210" width="12" height="144" rx="6" fill="#000000" opacity="0.28" />
+      </g>
+      <rect x="2" y="2" width="508" height="508" rx="114" fill="none" stroke="#000000" stroke-opacity="0.07" stroke-width="4" />
     </g>
-    <rect x="120" y="154" width="272" height="244" rx="54" fill="none" stroke="#FFFFFF" stroke-opacity="0.5" stroke-width="4" />
+    <g class="theme-dark">
+      <rect width="512" height="512" fill="url(#bg-dark)" />
+      <path d="M196 174 V134 C196 112 213 96 235 96 H277 C299 96 316 112 316 134 V174" fill="none" stroke="#E4E7EF" stroke-width="24" stroke-linecap="round" />
+      <rect x="108" y="168" width="296" height="228" rx="52" fill="url(#case-dark)" />
+      <g clip-path="url(#shell-clip)">
+        <ellipse cx="256" cy="154" rx="196" ry="104" fill="url(#gloss-dark)" />
+        <rect x="186" y="210" width="12" height="144" rx="6" fill="#475569" opacity="0.24" />
+        <rect x="314" y="210" width="12" height="144" rx="6" fill="#475569" opacity="0.24" />
+      </g>
+      <rect x="2" y="2" width="508" height="508" rx="114" fill="none" stroke="#FFFFFF" stroke-opacity="0.14" stroke-width="4" />
+    </g>
   </g>
 </svg>

@@ -1,14 +1,14 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
 import * as THREE from 'three';
-import { getGalleryLayoutMetrics } from '../../engine/packingLayout';
-import type { AppScreen, SuitcasePhase, SuitcaseSizeId } from '../../types';
+import { computeFloatingCloudLayout } from '../../engine/packingLayout';
+import type { AppScreen, PackingItem, SuitcasePhase, SuitcaseSizeId } from '../../types';
 
 interface CameraControllerProps {
   screen: AppScreen;
   phase: SuitcasePhase;
   sizeId: SuitcaseSizeId;
-  unpackedCount: number;
+  items: PackingItem[];
   isDraggingItem: boolean;
   zipProgressRef: React.MutableRefObject<number>;
 }
@@ -32,15 +32,23 @@ export function CameraController({
   screen,
   phase,
   sizeId,
-  unpackedCount,
+  items,
   isDraggingItem,
   zipProgressRef,
 }: CameraControllerProps) {
   const { camera, size } = useThree();
   const initializedRef = useRef(false);
+  const prevScreenRef = useRef<AppScreen>(screen);
 
   const aspect = size.width / Math.max(1, size.height);
   const isPortrait = aspect < 0.85;
+
+  const cloudBounds = useMemo(
+    () => computeFloatingCloudLayout(items, isPortrait).bounds,
+    [items, isPortrait],
+  );
+  const cloudBoundsRef = useRef(cloudBounds);
+  cloudBoundsRef.current = cloudBounds;
 
   const computeFraming = (t: number) => {
     const breathAmp = isDraggingItem || phase === 'zipping' || phase === 'closing_lid' ? 0 : 1;
@@ -75,31 +83,35 @@ export function CameraController({
       return;
     }
 
-    // 2. Main Packing Screen — Lowered Suitcase + Full Organic Floating Cloud Above!
+    // 2. Main Packing Screen — Lowered Suitcase + Exact Screen-Centered Framing Around Full Cloud!
     if (phase === 'open') {
-      const metrics = getGalleryLayoutMetrics(Math.max(1, unpackedCount), isPortrait);
-      const extraRows = Math.max(0, metrics.rows - (isPortrait ? 2 : 1));
+      const bounds = cloudBoundsRef.current;
+      const az = isPortrait ? 0.04 : 0.07;
+      const el = isPortrait ? 0.52 : 0.48;
+      const cosEl = Math.cos(el);
+      const sinEl = Math.sin(el);
 
-      // Center vertically so the open suitcase sits low near the bottom AND the topmost floating
-      // cloud item always has generous headroom below the top viewport edge (even with 12-18+ items!)
-      const targetY = isPortrait
-        ? 1.38 + extraRows * 0.22
-        : Math.max(1.12, (metrics.topRowY + 0.42) * 0.48);
+      // Compute exact camera-plane vertical span including top Apple nav bar headroom & bottom progress pill!
+      const topHudPad = isPortrait ? 0.62 : 0.56;
+      const botHudPad = isPortrait ? -0.44 : -0.34;
+      const vTop = (bounds.maxY + topHudPad) * cosEl + 0.3 * sinEl;
+      const vBot = botHudPad * cosEl - 0.84 * sinEl;
+      const vSpan = Math.max(3.2, vTop - vBot);
+      const vMid = (vTop + vBot) * 0.5;
+      const targetY = (vMid - 0.05 * sinEl) / cosEl;
 
-      const gallerySpanH = (metrics.topRowY + (isPortrait ? 0.6 : 0.78)) - (-0.25);
+      const cloudSpanW = bounds.maxX - bounds.minX;
       const neededW = Math.max(
-        (isPortrait ? 2.58 : 3.55) * sizeBoost,
-        metrics.spreadXMax + (isPortrait ? 0.88 : 1.05),
+        (isPortrait ? 2.62 : 3.55) * sizeBoost,
+        cloudSpanW + (isPortrait ? 0.46 : 0.56),
       );
       const neededH = Math.max(
-        (isPortrait ? 3.62 : 3.45) * sizeBoost,
-        gallerySpanH * (isPortrait ? 1.15 : 1.22),
+        (isPortrait ? 3.7 : 3.5) * sizeBoost,
+        vSpan * 1.04,
       );
-      const dist = Math.max(5.55 * sizeBoost, neededW / (2 * tanHalfH), neededH / (2 * tanHalfV));
+      const dist = Math.max(5.35 * sizeBoost, neededW / (2 * tanHalfH), neededH / (2 * tanHalfV));
 
-      const az = isPortrait ? 0.05 : 0.09;
-      const el = isPortrait ? 0.56 : 0.52;
-      _desiredTarget.set(0, targetY, -0.06);
+      _desiredTarget.set(0, targetY, -0.05);
       _desiredPos.set(
         _desiredTarget.x + Math.sin(az) * Math.cos(el) * dist + breathX,
         _desiredTarget.y + Math.sin(el) * dist + breathY,
@@ -204,7 +216,21 @@ export function CameraController({
     const dt = Math.min(delta, 0.05);
     computeFraming(state.clock.elapsedTime);
 
-    const speed = phase === 'zipping' ? 5.8 : 4.2;
+    // Snap cleanly when entering the packing stage from the modal item picker so every floating
+    // item is immediately visible & framed on frame 1 (no sluggish 1.5s camera pull-back!).
+    if (prevScreenRef.current !== screen) {
+      const enteringPackingFromItems =
+        prevScreenRef.current === 'setup_items' && screen === 'packing';
+      prevScreenRef.current = screen;
+      if (enteringPackingFromItems) {
+        camera.position.copy(_desiredPos);
+        _currentTarget.copy(_desiredTarget);
+        camera.lookAt(_currentTarget);
+        return;
+      }
+    }
+
+    const speed = phase === 'zipping' ? 5.8 : 4.6;
     const factor = 1 - Math.exp(-speed * dt);
 
     camera.position.lerp(_desiredPos, factor);

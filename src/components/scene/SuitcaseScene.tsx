@@ -347,8 +347,6 @@ export function SuitcaseScene({
   const showItems = screen === 'packing';
   const isStyleCarousel = screen === 'setup_style';
   const isColorCarousel = screen === 'setup_color';
-  // Frame camera stably against the full cloud count so dropping one item never jerks the camera!
-  const cloudFrameCount = Math.max(1, items.length);
 
   return (
     <div
@@ -398,7 +396,7 @@ export function SuitcaseScene({
           screen={screen}
           phase={phase}
           sizeId={sizeId}
-          unpackedCount={cloudFrameCount}
+          items={items}
           isDraggingItem={isDraggingItem}
           zipProgressRef={zipProgressRef}
         />

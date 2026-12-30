@@ -203,9 +203,9 @@ export function DraggableItem({
   useEffect(() => {
     if (!dragging) return;
     const itemId = item.id;
-    const clampX = isPortrait ? 1.55 : 2.5;
-    const clampZMin = -1.25;
-    const clampZMax = isPortrait ? 1.85 : 2.0;
+    const clampX = isPortrait ? 2.5 : 4.2;
+    const clampZMin = -2.2;
+    const clampZMax = isPortrait ? 2.0 : 2.1;
 
     const handleMove = (ev: PointerEvent) => {
       if (!draggingRef.current) return;
@@ -314,7 +314,7 @@ export function DraggableItem({
           hoverSlot.position[2],
         );
         group.rotation.set(...hoverSlot.rotation);
-        group.scale.setScalar(0.88);
+        group.scale.setScalar(hoverSlot.scale * 0.9);
       }
       initializedRef.current = true;
     } else if (draggingRef.current) {
@@ -324,7 +324,7 @@ export function DraggableItem({
         grabOffsetRef.current.set(0, 0, 0);
       }
 
-      const clampX = isPortrait ? 1.55 : 2.5;
+      const clampX = isPortrait ? 2.5 : 4.2;
       const desiredX = THREE.MathUtils.clamp(
         rawPlaneHitRef.current.x + grabOffsetRef.current.x,
         -clampX,
@@ -333,8 +333,8 @@ export function DraggableItem({
       const desiredY = rawPlaneHitRef.current.y + grabOffsetRef.current.y;
       const desiredZ = THREE.MathUtils.clamp(
         rawPlaneHitRef.current.z + grabOffsetRef.current.z,
-        -1.25,
-        2.0,
+        -2.2,
+        2.1,
       );
 
       // Re-evaluate drop zone cleanly each frame using X, Y, Z!
@@ -348,8 +348,8 @@ export function DraggableItem({
       // Track 1:1 right under the pointer so items land in the exact spot you drop them!
       lastDragCoordsRef.current = { x: desiredX, z: desiredZ };
       const targetY = nowInZone
-        ? THREE.MathUtils.clamp(desiredY, 0.66, 0.9)
-        : THREE.MathUtils.clamp(desiredY, 0.72, 2.75);
+        ? THREE.MathUtils.clamp(desiredY, 0.66, 0.92)
+        : THREE.MathUtils.clamp(desiredY, 0.72, 4.9);
 
       _targetPos.set(desiredX, targetY, desiredZ);
       const followRate = 1 - Math.exp(-24 * dt);
@@ -366,7 +366,7 @@ export function DraggableItem({
       group.rotation.y = THREE.MathUtils.lerp(group.rotation.y, targetRotY, 1 - Math.exp(-14 * dt));
       group.rotation.z = THREE.MathUtils.lerp(group.rotation.z, targetRotZ, 1 - Math.exp(-14 * dt));
 
-      _targetScale.setScalar(nowInZone ? 0.94 : 1.06);
+      _targetScale.setScalar(nowInZone ? packedSlot.scale * 1.04 : hoverSlot.scale * 1.08);
       group.scale.lerp(_targetScale, 1 - Math.exp(-16 * dt));
     } else if (item.packed) {
       if (settleArcRef.current > 0.001) {
@@ -493,7 +493,7 @@ export function DraggableItem({
           setHovered(false);
         }}
       >
-        <sphereGeometry args={[item.packed ? 0.24 : isPortrait ? 0.38 : 0.31, 14, 14]} />
+        <sphereGeometry args={[item.packed ? 0.28 : isPortrait ? 0.44 : 0.36, 14, 14]} />
         <meshBasicMaterial transparent opacity={0} depthWrite={false} />
       </mesh>
 
