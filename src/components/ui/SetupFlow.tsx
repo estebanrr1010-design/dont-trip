@@ -332,8 +332,10 @@ export function SetupFlow({
               type="text"
               value={tripName}
               onChange={(e) => onTripNameChange(e.target.value)}
+              onBlur={() => window.scrollTo(0, 0)}
+              enterKeyHint="done"
               placeholder="Trip name (e.g. Kyoto Weekend)"
-              className="mt-2.5 min-h-[40px] w-full rounded-2xl bg-white px-4 text-[13.5px] font-medium text-[#1D1D1F] placeholder:font-normal placeholder:text-[#A1A1A6] shadow-[0_0_0_0.5px_rgba(0,0,0,0.09)] focus:outline-none focus:ring-2 focus:ring-[#1D1D1F]/15"
+              className="mt-2.5 min-h-[44px] w-full rounded-2xl bg-white px-4 text-[16px] font-medium text-[#1D1D1F] placeholder:font-normal placeholder:text-[#A1A1A6] shadow-[0_0_0_0.5px_rgba(0,0,0,0.09)] focus:outline-none focus:ring-2 focus:ring-[#1D1D1F]/15 sm:text-[14.5px]"
             />
           )}
 
@@ -342,14 +344,16 @@ export function SetupFlow({
               type="text"
               value={customDraft}
               onChange={(e) => setCustomDraft(e.target.value)}
+              onBlur={() => window.scrollTo(0, 0)}
+              enterKeyHint="done"
               placeholder="Add something else…"
-              className="min-h-[42px] min-w-0 flex-1 rounded-2xl bg-white px-4 text-[14px] text-[#1D1D1F] placeholder:text-[#A1A1A6] shadow-[0_0_0_0.5px_rgba(0,0,0,0.09)] focus:outline-none focus:ring-2 focus:ring-[#1D1D1F]/15"
+              className="min-h-[44px] min-w-0 flex-1 rounded-2xl bg-white px-4 text-[16px] text-[#1D1D1F] placeholder:text-[#A1A1A6] shadow-[0_0_0_0.5px_rgba(0,0,0,0.09)] focus:outline-none focus:ring-2 focus:ring-[#1D1D1F]/15 sm:text-[14.5px]"
             />
             <button
               type="submit"
               disabled={!customDraft.trim()}
               aria-label="Add custom item"
-              className="flex h-[42px] w-[42px] shrink-0 items-center justify-center rounded-2xl bg-[#1D1D1F] text-white transition-opacity disabled:opacity-25"
+              className="flex h-[44px] w-[44px] shrink-0 items-center justify-center rounded-2xl bg-[#1D1D1F] text-white transition-opacity disabled:opacity-25"
             >
               <Plus className="h-5 w-5" />
             </button>
