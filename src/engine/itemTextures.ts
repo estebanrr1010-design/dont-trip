@@ -3,6 +3,7 @@ import * as THREE from 'three';
 export interface ItemArtworkTextures {
   passportCoverMap: THREE.CanvasTexture;
   passportCoverMetalness: THREE.CanvasTexture;
+  passportCoverRoughness: THREE.CanvasTexture;
   cameraLensMap: THREE.CanvasTexture;
   lensBarrelMap: THREE.CanvasTexture;
   tortoiseMap: THREE.CanvasTexture;
@@ -10,9 +11,23 @@ export interface ItemArtworkTextures {
   watchDialMap: THREE.CanvasTexture;
   tabletScreenMap: THREE.CanvasTexture;
   sunscreenLabelMap: THREE.CanvasTexture;
+  crimpNormalMap: THREE.CanvasTexture;
   creditCardMap: THREE.CanvasTexture;
   walletStitchMap: THREE.CanvasTexture;
+  keyFobMap: THREE.CanvasTexture;
   clothFoldNor: THREE.CanvasTexture;
+  firstAidCoverMap: THREE.CanvasTexture;
+  luggageCardMap: THREE.CanvasTexture;
+  sockKnitMap: THREE.CanvasTexture;
+  shirtFoldMap: THREE.CanvasTexture;
+  denimStitchMap: THREE.CanvasTexture;
+  powerBankMap: THREE.CanvasTexture;
+  corkMap: THREE.CanvasTexture;
+  corkNor: THREE.CanvasTexture;
+  brassZipperMap: THREE.CanvasTexture;
+  blackZipperMap: THREE.CanvasTexture;
+  capBrimMap: THREE.CanvasTexture;
+  knurlNor: THREE.CanvasTexture;
 }
 
 let cachedArtwork: ItemArtworkTextures | null = null;
@@ -31,10 +46,11 @@ function makeArtTex(
   repeatX = 1,
   repeatY = 1,
   isColor = true,
+  forceRepeat = false,
 ): THREE.CanvasTexture {
   const tex = new THREE.CanvasTexture(canvas);
-  tex.wrapS = repeatX === 1 ? THREE.ClampToEdgeWrapping : THREE.RepeatWrapping;
-  tex.wrapT = repeatY === 1 ? THREE.ClampToEdgeWrapping : THREE.RepeatWrapping;
+  tex.wrapS = forceRepeat || repeatX !== 1 ? THREE.RepeatWrapping : THREE.ClampToEdgeWrapping;
+  tex.wrapT = forceRepeat || repeatY !== 1 ? THREE.RepeatWrapping : THREE.ClampToEdgeWrapping;
   tex.repeat.set(repeatX, repeatY);
   tex.generateMipmaps = true;
   tex.minFilter = THREE.LinearMipmapLinearFilter;
@@ -57,60 +73,67 @@ function mulberry32(seed: number) {
 }
 
 /**
- * Generates ultra-crisp, true-to-life real-world item artwork maps (authentic serif passport
- * bookcloth & 24k crest, engraved camera lens focal/aperture barrel ring, Swiss guilloché
- * mechanical watch dial with date window, minimalist apothecary skincare tube typography,
- * saddle-stitched leather borders, credit card EMV chip, OLED iPadOS lock screen, and smooth
- * natural cloth fold normal relief).
+ * Generates high-resolution, real-world reference artwork, transparent decals, and micro-detail
+ * textures audited against actual product references across all 29 items.
  */
 export function getItemArtworkTextures(): ItemArtworkTextures {
   if (cachedArtwork) return cachedArtwork;
 
-  // 1. Authentic Slim Royal-Navy Bookcloth Passport Cover (768x1080 fine typography & heraldic globe!)
+  // 1. Authentic Slim Royal-Navy Bookcloth Passport Cover (matte cloth + glossy 24k gold foil roughness map!)
   const [pMapC, pMap] = createCanvas(768, 1080);
   const [pMetalC, pMetal] = createCanvas(768, 1080);
+  const [pRoughC, pRough] = createCanvas(768, 1080);
 
   const pBg = pMap.createLinearGradient(0, 0, 768, 1080);
-  pBg.addColorStop(0, '#0D2152');
-  pBg.addColorStop(0.5, '#091840');
-  pBg.addColorStop(1, '#05102E');
+  pBg.addColorStop(0, '#0E2456');
+  pBg.addColorStop(0.5, '#0A1B46');
+  pBg.addColorStop(1, '#061334');
   pMap.fillStyle = pBg;
   pMap.fillRect(0, 0, 768, 1080);
 
-  // Subtle vertical spine crease shading on left edge
-  const spineGrad = pMap.createLinearGradient(0, 0, 76, 0);
-  spineGrad.addColorStop(0, 'rgba(0,0,0,0.42)');
-  spineGrad.addColorStop(0.45, 'rgba(0,0,0,0.16)');
-  spineGrad.addColorStop(0.68, 'rgba(255,255,255,0.06)');
+  // Subtle fine woven buckram grain on cover
+  const rP = mulberry32(1019);
+  for (let i = 0; i < 2200; i++) {
+    pMap.fillStyle = rP() > 0.5 ? 'rgba(255,255,255,0.025)' : 'rgba(0,0,0,0.035)';
+    pMap.fillRect(rP() * 768, rP() * 1080, 2, 2);
+  }
+
+  const spineGrad = pMap.createLinearGradient(0, 0, 72, 0);
+  spineGrad.addColorStop(0, 'rgba(0,0,0,0.44)');
+  spineGrad.addColorStop(0.42, 'rgba(0,0,0,0.16)');
+  spineGrad.addColorStop(0.68, 'rgba(255,255,255,0.05)');
   spineGrad.addColorStop(1, 'rgba(0,0,0,0)');
   pMap.fillStyle = spineGrad;
-  pMap.fillRect(0, 0, 76, 1080);
+  pMap.fillRect(0, 0, 72, 1080);
 
-  pMetal.fillStyle = '#040404';
+  pMetal.fillStyle = '#030303';
   pMetal.fillRect(0, 0, 768, 1080);
+  // Matte bookcloth base roughness (~0.88) so ONLY the gold foil catches specular sheen!
+  pRough.fillStyle = '#E0E0E0';
+  pRough.fillRect(0, 0, 768, 1080);
 
-  const drawFoil = (ctx: CanvasRenderingContext2D, color: string, isMetal: boolean) => {
+  const drawFoil = (ctx: CanvasRenderingContext2D, color: string, isMask: boolean) => {
     ctx.fillStyle = color;
     ctx.strokeStyle = color;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
 
-    // Delicate fine double hairline border inset
-    ctx.lineWidth = 2.2;
-    ctx.globalAlpha = isMetal ? 0.7 : 0.42;
-    ctx.strokeRect(42, 42, 684, 996);
+    // Rounded-right inner filigree border matching the physical cover contour!
+    ctx.lineWidth = 2.4;
+    ctx.globalAlpha = isMask ? 0.8 : 0.45;
+    ctx.beginPath();
+    ctx.roundRect(44, 44, 680, 992, [4, 34, 34, 4]);
+    ctx.stroke();
     ctx.globalAlpha = 1;
 
-    // Fine tracked serif header (authentic real-life passport proportions!)
     ctx.font = '600 50px Georgia, "Times New Roman", serif';
     ctx.fillText('P A S S P O R T', 392, 205);
 
     ctx.font = '500 22px Georgia, "Times New Roman", serif';
-    ctx.globalAlpha = isMetal ? 0.85 : 0.78;
+    ctx.globalAlpha = isMask ? 0.9 : 0.82;
     ctx.fillText('INTERNATIONAL TRAVEL DOCUMENT', 392, 265);
     ctx.globalAlpha = 1;
 
-    // Refined fine-line coat of arms / meridian globe crest with olive wreath arcs
     const cx = 392;
     const cy = 530;
     ctx.lineWidth = 3.2;
@@ -126,7 +149,6 @@ export function getItemArtworkTextures(): ItemArtworkTextures {
     ctx.ellipse(cx, cy, 84, 104, 0, 0, Math.PI * 2);
     ctx.stroke();
 
-    // Latitude parallels
     for (const dy of [-52, 0, 52]) {
       const halfSpan = Math.sqrt(Math.max(0, 104 * 104 - dy * dy));
       ctx.beginPath();
@@ -139,7 +161,6 @@ export function getItemArtworkTextures(): ItemArtworkTextures {
     ctx.lineTo(cx, cy + 104);
     ctx.stroke();
 
-    // Delicate wreath laurel arcs flanking globe
     ctx.lineWidth = 2.8;
     ctx.beginPath();
     ctx.arc(cx, cy + 6, 134, Math.PI * 0.65, Math.PI * 1.28);
@@ -148,7 +169,6 @@ export function getItemArtworkTextures(): ItemArtworkTextures {
     ctx.arc(cx, cy + 6, 134, -Math.PI * 0.28, Math.PI * 0.35);
     ctx.stroke();
 
-    // Authentic ICAO biometric e-Passport chip mark at bottom
     ctx.lineWidth = 3.2;
     ctx.strokeRect(344, 868, 96, 54);
     ctx.beginPath();
@@ -162,302 +182,381 @@ export function getItemArtworkTextures(): ItemArtworkTextures {
     ctx.stroke();
   };
 
-  drawFoil(pMap, '#E8C56E', false);
+  drawFoil(pMap, '#ECC870', false);
   drawFoil(pMetal, '#FFFFFF', true);
+  drawFoil(pRough, '#303030', true); // Glossy satin gold foil (~0.19 roughness)
 
   const passportCoverMap = makeArtTex(pMapC, 1, 1, true);
   const passportCoverMetalness = makeArtTex(pMetalC, 1, 1, false);
+  const passportCoverRoughness = makeArtTex(pRoughC, 1, 1, false);
 
-  // 2. Multi-Element Coated Optical Camera Lens (deep curved reflection + 9-blade iris)
+  // 2. Multi-Element Coated Optical Camera Lens + Engraved Front Filter Ring
   const [lensC, lens] = createCanvas(512);
   lens.fillStyle = '#06080E';
   lens.fillRect(0, 0, 512, 512);
   const lGrad = lens.createRadialGradient(210, 200, 12, 256, 256, 244);
   lGrad.addColorStop(0, '#0D131F');
-  lGrad.addColorStop(0.22, '#0A2C3C');
+  lGrad.addColorStop(0.22, '#0A2E40');
   lGrad.addColorStop(0.42, '#090E18');
-  lGrad.addColorStop(0.62, '#1C1436');
-  lGrad.addColorStop(0.8, '#081822');
-  lGrad.addColorStop(0.92, '#090B10');
-  lGrad.addColorStop(1, '#1C2029');
+  lGrad.addColorStop(0.62, '#1E153A');
+  lGrad.addColorStop(0.78, '#081822');
+  lGrad.addColorStop(0.86, '#12151C');
+  lGrad.addColorStop(1, '#1E222B');
   lens.fillStyle = lGrad;
   lens.beginPath();
   lens.arc(256, 256, 250, 0, Math.PI * 2);
   lens.fill();
 
-  // Inner concentric lens baffle rings
-  for (const r of [224, 194, 152, 114]) {
-    lens.strokeStyle = 'rgba(255,255,255,0.08)';
+  for (const r of [234, 204, 152, 114]) {
+    lens.strokeStyle = 'rgba(255,255,255,0.1)';
     lens.lineWidth = 2;
     lens.beginPath();
     lens.arc(256, 256, r, 0, Math.PI * 2);
     lens.stroke();
   }
 
-  // 9-blade precision aperture diaphragm
-  lens.strokeStyle = 'rgba(120, 210, 205, 0.22)';
-  lens.lineWidth = 2.8;
+  // Crisp 9-blade iris aperture
+  lens.strokeStyle = 'rgba(130, 220, 215, 0.28)';
+  lens.lineWidth = 3;
   lens.beginPath();
   for (let i = 0; i < 9; i++) {
     const a = (i / 9) * Math.PI * 2;
-    const px = 256 + Math.cos(a) * 86;
-    const py = 256 + Math.sin(a) * 86;
+    const px = 256 + Math.cos(a) * 84;
+    const py = 256 + Math.sin(a) * 84;
     if (i === 0) lens.moveTo(px, py);
     else lens.lineTo(px, py);
   }
   lens.closePath();
   lens.stroke();
 
-  // Subtle emerald & magenta Zeiss/Leica anti-reflective lens coatings
-  lens.strokeStyle = 'rgba(45, 212, 191, 0.42)';
-  lens.lineWidth = 10;
+  // Subtle emerald & violet optical anti-reflective coating arcs
+  lens.strokeStyle = 'rgba(45, 212, 191, 0.5)';
+  lens.lineWidth = 11;
   lens.beginPath();
-  lens.arc(256, 256, 148, -Math.PI * 0.8, -Math.PI * 0.44);
+  lens.arc(256, 256, 146, -Math.PI * 0.82, -Math.PI * 0.42);
   lens.stroke();
 
-  lens.strokeStyle = 'rgba(167, 139, 250, 0.32)';
-  lens.lineWidth = 7;
+  lens.strokeStyle = 'rgba(167, 139, 250, 0.38)';
+  lens.lineWidth = 8;
   lens.beginPath();
-  lens.arc(256, 256, 178, Math.PI * 0.14, Math.PI * 0.44);
+  lens.arc(256, 256, 174, Math.PI * 0.14, Math.PI * 0.46);
   lens.stroke();
+
+  // Crisp engraved white front lens bezel legend ("SUMMILUX-M 1:1.4/35 ASPH.")
+  const ringText = 'SUMMILUX-M  1:1.4/35  ASPH.   ·   E46   ·   ';
+  lens.save();
+  lens.translate(256, 256);
+  lens.fillStyle = 'rgba(226, 232, 240, 0.72)';
+  lens.font = '600 13px -apple-system, BlinkMacSystemFont, sans-serif';
+  lens.textAlign = 'center';
+  lens.textBaseline = 'middle';
+  for (let i = 0; i < ringText.length; i++) {
+    const ang = -Math.PI * 0.88 + i * 0.088;
+    lens.save();
+    lens.rotate(ang);
+    lens.fillText(ringText[i], 0, -219);
+    lens.restore();
+  }
+  lens.restore();
   const cameraLensMap = makeArtTex(lensC, 1, 1, true);
 
-  // 3. Engraved Anodized Camera Lens Barrel Ring (knurled ribs + crisp f-stop & distance scale!)
+  // 3. Engraved Anodized Camera Lens Barrel Ring (rotated so aperture stops face top +Y!)
   const [lbC, lb] = createCanvas(1024, 256);
   lb.fillStyle = '#14161D';
   lb.fillRect(0, 0, 1024, 256);
-  // Subtle machined knurled focus ring stripes along middle band
-  for (let x = 0; x < 1024; x += 8) {
-    lb.fillStyle = x % 16 === 0 ? '#1E212B' : '#0E1016';
-    lb.fillRect(x, 82, 4, 86);
+  for (let x = 0; x < 1024; x += 6) {
+    lb.fillStyle = x % 12 === 0 ? '#20242E' : '#0D0F14';
+    lb.fillRect(x, 86, 3, 84);
   }
-  // Fine white engraved aperture markings
-  lb.fillStyle = '#E5E7EB';
+  lb.fillStyle = '#F1F5F9';
   lb.font = '600 22px -apple-system, BlinkMacSystemFont, "Helvetica Neue", sans-serif';
   lb.textAlign = 'center';
   const stops = ['1.4', '2', '2.8', '4', '5.6', '8', '11', '16', '35mm', 'ASPH'];
   stops.forEach((txt, i) => {
-    const x = 60 + i * 96;
+    const x = 62 + i * 96;
     lb.fillText(txt, x, 44);
-    lb.fillRect(x - 1, 56, 2, 14);
+    lb.fillRect(x - 1, 56, 2, 16);
   });
-  // Subtle red alignment dot & white depth-of-field ticks
-  lb.fillStyle = '#DC2626';
+  lb.fillStyle = '#E11D48';
   lb.beginPath();
-  lb.arc(512, 210, 7, 0, Math.PI * 2);
+  lb.arc(512, 212, 7, 0, Math.PI * 2);
   lb.fill();
-  lb.fillStyle = '#9CA3AF';
+  lb.fillStyle = '#CBD5E1';
   lb.font = '500 18px -apple-system, sans-serif';
-  lb.fillText('0.7m     1m     1.5m     3m     ∞', 280, 216);
+  lb.fillText('0.7m    1m    1.5m    3m    ∞', 310, 216);
   const lensBarrelMap = makeArtTex(lbC, 1, 1, true);
 
-  // 4. Rich Havana Tortoiseshell Acetate
+  // 4. Rich Havana Tortoiseshell Acetate (tileable, normalized grain for frames & ribbon temples)
   const [tortC, tort] = createCanvas(256);
-  tort.fillStyle = '#2B1408';
+  tort.fillStyle = '#2A1307';
   tort.fillRect(0, 0, 256, 256);
   const randTo = mulberry32(8181);
-  for (let i = 0; i < 120; i++) {
+  for (let i = 0; i < 140; i++) {
     const x = randTo() * 256;
     const y = randTo() * 256;
-    const r = 8 + randTo() * 24;
-    const g = tort.createRadialGradient(x, y, 2, x, y, r);
-    const amber = randTo() > 0.38;
-    g.addColorStop(0, amber ? 'rgba(196, 102, 24, 0.85)' : 'rgba(18, 9, 4, 0.92)');
-    g.addColorStop(0.65, amber ? 'rgba(128, 58, 14, 0.45)' : 'rgba(32, 16, 7, 0.5)');
-    g.addColorStop(1, 'rgba(43, 20, 8, 0)');
-    tort.fillStyle = g;
-    tort.beginPath();
-    tort.arc(x, y, r, 0, Math.PI * 2);
-    tort.fill();
+    const r = 7 + randTo() * 22;
+    const amber = randTo() > 0.36;
+    for (const ox of [-256, 0, 256]) {
+      for (const oy of [-256, 0, 256]) {
+        const g = tort.createRadialGradient(x + ox, y + oy, 1, x + ox, y + oy, r);
+        g.addColorStop(0, amber ? 'rgba(204, 108, 26, 0.88)' : 'rgba(16, 8, 3, 0.94)');
+        g.addColorStop(0.62, amber ? 'rgba(132, 60, 14, 0.45)' : 'rgba(28, 14, 6, 0.5)');
+        g.addColorStop(1, 'rgba(42, 19, 7, 0)');
+        tort.fillStyle = g;
+        tort.beginPath();
+        tort.arc(x + ox, y + oy, r, 0, Math.PI * 2);
+        tort.fill();
+      }
+    }
   }
-  const tortoiseMap = makeArtTex(tortC, 2, 2, true);
+  const tortoiseMap = makeArtTex(tortC, 1, 1, true, true);
 
-  // 5. Fine Cream Layered Paper Edges
-  const [pgC, pg] = createCanvas(128);
-  for (let y = 0; y < 128; y++) {
-    const shade = 236 + (y % 6 === 0 ? -10 : y % 3 === 0 ? 4 : 0);
-    pg.fillStyle = `rgb(${shade}, ${shade - 4}, ${shade - 12})`;
-    pg.fillRect(0, y, 128, 1);
+  // 5. Fine Cream Layered Paper Sheet Edges (crisp NVIDIA-SimReady-grade horizontal striations!)
+  const [pgC, pg] = createCanvas(256, 256);
+  pg.fillStyle = '#EDE6D6';
+  pg.fillRect(0, 0, 256, 256);
+  for (let y = 0; y < 256; y++) {
+    const mod = y % 5;
+    const shade = mod === 0 ? 196 : mod === 2 ? 242 : mod === 3 ? 228 : 236;
+    pg.fillStyle = `rgb(${shade}, ${shade - 5}, ${shade - 15})`;
+    pg.fillRect(0, y, 256, 1);
   }
-  const paperPagesMap = makeArtTex(pgC, 1, 1, true);
+  const paperPagesMap = makeArtTex(pgC, 1, 1, true, true);
 
-  // 6. Authentic Swiss Mechanical Guilloché Watch Dial (midnight sunburst + minute track + date window!)
-  const [wC, w] = createCanvas(512);
-  const wGrad = w.createRadialGradient(236, 224, 14, 256, 256, 250);
-  wGrad.addColorStop(0, '#1B3A75');
-  wGrad.addColorStop(0.55, '#10244D');
-  wGrad.addColorStop(1, '#08132B');
+  // 6. 1024x1024 Swiss Mechanical Guilloché Watch Dial (NO 2D painted hands — real 3D metallic hands mounted in mesh!)
+  const [wC, w] = createCanvas(1024);
+  const wGrad = w.createRadialGradient(484, 464, 24, 512, 512, 504);
+  wGrad.addColorStop(0, '#22498F');
+  wGrad.addColorStop(0.52, '#112A5C');
+  wGrad.addColorStop(1, '#07142E');
   w.fillStyle = wGrad;
-  w.fillRect(0, 0, 512, 512);
+  w.fillRect(0, 0, 1024, 1024);
 
-  // Crisp outer 60-minute railway track
-  for (let m = 0; m < 60; m++) {
-    const a = (m / 60) * Math.PI * 2 - Math.PI / 2;
-    const isFive = m % 5 === 0;
-    w.strokeStyle = isFive ? '#E2E8F0' : 'rgba(226, 232, 240, 0.45)';
-    w.lineWidth = isFive ? 3 : 1.5;
+  // Subtle horizontal Aqua-Terra teak/sunburst lines
+  w.strokeStyle = 'rgba(255, 255, 255, 0.032)';
+  w.lineWidth = 2;
+  for (let y = 12; y < 1024; y += 22) {
     w.beginPath();
-    w.moveTo(256 + Math.cos(a) * 224, 256 + Math.sin(a) * 224);
-    w.lineTo(256 + Math.cos(a) * 238, 256 + Math.sin(a) * 238);
+    w.moveTo(0, y);
+    w.lineTo(1024, y);
     w.stroke();
   }
 
-  // Faceted applied silver baton hour indices (skip 3 o'clock for date window)
+  // Outer precision 60-minute railroad track
+  for (let m = 0; m < 60; m++) {
+    const a = (m / 60) * Math.PI * 2 - Math.PI / 2;
+    const isFive = m % 5 === 0;
+    w.strokeStyle = isFive ? '#F1F5F9' : 'rgba(226, 232, 240, 0.48)';
+    w.lineWidth = isFive ? 6 : 2.5;
+    w.beginPath();
+    w.moveTo(512 + Math.cos(a) * 448, 512 + Math.sin(a) * 448);
+    w.lineTo(512 + Math.cos(a) * 476, 512 + Math.sin(a) * 476);
+    w.stroke();
+  }
+
+  // Applied beveled baton hour indices with crisp Super-LumiNova center strips
   for (let i = 0; i < 12; i++) {
     if (i === 3) continue;
     const a = (i / 12) * Math.PI * 2 - Math.PI / 2;
     const isTwelve = i === 0;
-    const rOuter = 214;
-    const rInner = isTwelve ? 156 : 168;
-    w.strokeStyle = '#F8FAFC';
-    w.lineWidth = isTwelve ? 12 : 7;
+    const rOuter = 430;
+    const rInner = isTwelve ? 314 : 338;
+    w.strokeStyle = '#E2E8F0';
+    w.lineWidth = isTwelve ? 24 : 15;
     w.lineCap = 'butt';
     w.beginPath();
-    w.moveTo(256 + Math.cos(a) * rInner, 256 + Math.sin(a) * rInner);
-    w.lineTo(256 + Math.cos(a) * rOuter, 256 + Math.sin(a) * rOuter);
+    w.moveTo(512 + Math.cos(a) * rInner, 512 + Math.sin(a) * rInner);
+    w.lineTo(512 + Math.cos(a) * rOuter, 512 + Math.sin(a) * rOuter);
+    w.stroke();
+
+    w.strokeStyle = '#FFFFFF';
+    w.lineWidth = isTwelve ? 10 : 6;
+    w.beginPath();
+    w.moveTo(512 + Math.cos(a) * (rInner + 12), 512 + Math.sin(a) * (rInner + 12));
+    w.lineTo(512 + Math.cos(a) * (rOuter - 12), 512 + Math.sin(a) * (rOuter - 12));
     w.stroke();
   }
 
-  // Framed 3 o'clock date aperture ("30")
+  // Framed 3 o'clock date aperture
   w.fillStyle = '#F8FAFC';
-  w.fillRect(354, 238, 46, 36);
+  w.fillRect(712, 476, 92, 72);
   w.strokeStyle = '#CBD5E1';
-  w.lineWidth = 3;
-  w.strokeRect(354, 238, 46, 36);
+  w.lineWidth = 6;
+  w.strokeRect(712, 476, 92, 72);
   w.fillStyle = '#0F172A';
-  w.font = '700 22px -apple-system, sans-serif';
+  w.font = '700 44px -apple-system, sans-serif';
   w.textAlign = 'center';
   w.textBaseline = 'middle';
-  w.fillText('30', 377, 257);
+  w.fillText('30', 758, 514);
 
-  // Subtle dial typography
-  w.fillStyle = 'rgba(241, 245, 249, 0.78)';
-  w.font = '600 18px Georgia, serif';
-  w.fillText('CHRONOMÈTRE', 256, 174);
-  w.font = '500 14px -apple-system, sans-serif';
-  w.fillStyle = 'rgba(203, 213, 225, 0.65)';
-  w.fillText('AUTOMATIC', 256, 344);
-
-  const drawHand = (angleDeg: number, length: number, width: number, color: string) => {
-    const rad = ((angleDeg - 90) * Math.PI) / 180;
-    w.strokeStyle = color;
-    w.lineWidth = width;
-    w.lineCap = 'round';
-    w.beginPath();
-    w.moveTo(256 - Math.cos(rad) * 26, 256 - Math.sin(rad) * 26);
-    w.lineTo(256 + Math.cos(rad) * length, 256 + Math.sin(rad) * length);
-    w.stroke();
-  };
-  drawHand(304, 122, 10, '#F8FAFC');
-  drawHand(58, 176, 7, '#F8FAFC');
-  drawHand(156, 192, 3, '#E11D48');
-  w.fillStyle = '#F8FAFC';
-  w.beginPath();
-  w.arc(256, 256, 11, 0, Math.PI * 2);
-  w.fill();
+  // Razor-sharp Swiss dial typography
+  w.fillStyle = 'rgba(248, 250, 252, 0.88)';
+  w.font = '600 34px Georgia, serif';
+  w.fillText('CHRONOMÈTRE', 512, 344);
+  w.font = '600 24px -apple-system, sans-serif';
+  w.fillStyle = 'rgba(203, 213, 225, 0.74)';
+  w.fillText('AUTOMATIC', 512, 690);
+  w.font = '500 18px -apple-system, sans-serif';
+  w.fillStyle = 'rgba(203, 213, 225, 0.56)';
+  w.fillText('SWISS MADE', 512, 868);
   const watchDialMap = makeArtTex(wC, 1, 1, true);
 
-  // 7. Realistic iPad Pro Lock Screen (thin dark OLED glass bezel + atmospheric twilight horizon + crisp typography!)
-  const [tbC, tb] = createCanvas(512, 684);
-  // Edge-to-edge obsidian glass bezel
+  // 7. 768x1024 Modern iPad Pro M4 Lock Screen (Fluid Silk Light-Wave OLED Wallpaper + Status Bar + Lock Icon!)
+  const [tbC, tb] = createCanvas(768, 1024);
   tb.fillStyle = '#05060A';
-  tb.fillRect(0, 0, 512, 684);
-
-  // Active OLED screen area inset by authentic narrow uniform bezel (20px)
-  tb.save();
-  const r = 18;
+  tb.fillRect(0, 0, 768, 1024);
+  // Subtle front FaceID optical lens dot in top bezel
+  tb.fillStyle = '#18243E';
   tb.beginPath();
-  tb.roundRect(20, 20, 472, 644, r);
+  tb.arc(384, 15, 5.5, 0, Math.PI * 2);
+  tb.fill();
+  tb.fillStyle = '#0A0F1D';
+  tb.beginPath();
+  tb.arc(384, 15, 2.5, 0, Math.PI * 2);
+  tb.fill();
+
+  tb.save();
+  tb.beginPath();
+  tb.roundRect(28, 28, 712, 968, 30);
   tb.clip();
 
-  const sky = tb.createLinearGradient(0, 20, 0, 664);
-  sky.addColorStop(0, '#070E24');
-  sky.addColorStop(0.32, '#132A60');
-  sky.addColorStop(0.6, '#3B4287');
-  sky.addColorStop(0.82, '#9A4870');
-  sky.addColorStop(1, '#1A1C2C');
-  tb.fillStyle = sky;
-  tb.fillRect(20, 20, 472, 644);
+  // Deep obsidian-indigo OLED backdrop
+  const bgT = tb.createLinearGradient(0, 28, 768, 996);
+  bgT.addColorStop(0, '#040814');
+  bgT.addColorStop(0.45, '#0A1430');
+  bgT.addColorStop(1, '#040710');
+  tb.fillStyle = bgT;
+  tb.fillRect(28, 28, 712, 968);
 
-  // Subtle glowing dusk horizon & dark mountain ridge silhouettes
-  const glow = tb.createRadialGradient(256, 470, 24, 256, 470, 260);
-  glow.addColorStop(0, 'rgba(251, 146, 60, 0.72)');
-  glow.addColorStop(0.5, 'rgba(219, 39, 119, 0.32)');
-  glow.addColorStop(1, 'rgba(15, 23, 42, 0)');
-  tb.fillStyle = glow;
-  tb.fillRect(20, 20, 472, 644);
+  // Luminous iPad Pro organic sweeping glass-silk light waves
+  const drawWave = (
+    cx: number,
+    cy: number,
+    rx: number,
+    ry: number,
+    rot: number,
+    c0: string,
+    c1: string,
+  ) => {
+    tb.save();
+    tb.translate(cx, cy);
+    tb.rotate(rot);
+    tb.scale(1, ry / rx);
+    const g = tb.createRadialGradient(0, 0, rx * 0.08, 0, 0, rx);
+    g.addColorStop(0, c0);
+    g.addColorStop(0.55, c1);
+    g.addColorStop(1, 'rgba(4, 8, 20, 0)');
+    tb.fillStyle = g;
+    tb.beginPath();
+    tb.arc(0, 0, rx, 0, Math.PI * 2);
+    tb.fill();
+    tb.restore();
+  };
 
-  tb.fillStyle = '#11162B';
+  drawWave(190, 620, 460, 240, -0.45, 'rgba(56, 189, 248, 0.72)', 'rgba(37, 99, 235, 0.34)');
+  drawWave(560, 690, 440, 220, 0.38, 'rgba(244, 114, 182, 0.76)', 'rgba(124, 58, 237, 0.36)');
+  drawWave(370, 770, 380, 175, -0.18, 'rgba(251, 146, 60, 0.65)', 'rgba(225, 29, 72, 0.25)');
+  drawWave(430, 520, 340, 120, -0.52, 'rgba(129, 140, 248, 0.45)', 'rgba(30, 64, 175, 0.14)');
+
+  // Delicate luminous folded silk ribbon crest curve
+  tb.strokeStyle = 'rgba(255, 255, 255, 0.18)';
+  tb.lineWidth = 3;
   tb.beginPath();
-  tb.moveTo(20, 535);
-  tb.lineTo(135, 455);
-  tb.lineTo(230, 505);
-  tb.lineTo(355, 430);
-  tb.lineTo(492, 510);
-  tb.lineTo(492, 664);
-  tb.lineTo(20, 664);
-  tb.closePath();
+  tb.moveTo(28, 760);
+  tb.bezierCurveTo(220, 560, 480, 840, 740, 540);
+  tb.stroke();
+
+  // Minimal iPadOS status bar (top right Wi-Fi & battery)
+  tb.fillStyle = 'rgba(255,255,255,0.82)';
+  tb.strokeStyle = 'rgba(255,255,255,0.82)';
+  tb.lineWidth = 2.5;
+  tb.beginPath();
+  tb.roundRect(664, 50, 38, 18, 4);
+  tb.stroke();
+  tb.fillRect(668, 54, 28, 10);
+  tb.fillRect(704, 55, 3, 8);
+  // Subtle Wi-Fi arcs
+  tb.beginPath();
+  tb.arc(642, 66, 12, -Math.PI * 0.78, -Math.PI * 0.22);
+  tb.stroke();
+  tb.beginPath();
+  tb.arc(642, 66, 6, -Math.PI * 0.78, -Math.PI * 0.22);
+  tb.stroke();
+
+  // Subtle lock glyph centered above date
+  tb.strokeStyle = 'rgba(255,255,255,0.86)';
+  tb.lineWidth = 3;
+  tb.beginPath();
+  tb.arc(384, 118, 9, Math.PI, 0);
+  tb.stroke();
+  tb.fillStyle = 'rgba(255,255,255,0.88)';
+  tb.beginPath();
+  tb.roundRect(372, 118, 24, 19, 4);
   tb.fill();
 
-  tb.fillStyle = '#090C18';
-  tb.beginPath();
-  tb.moveTo(20, 580);
-  tb.lineTo(175, 510);
-  tb.lineTo(310, 565);
-  tb.lineTo(492, 495);
-  tb.lineTo(492, 664);
-  tb.lineTo(20, 664);
-  tb.closePath();
-  tb.fill();
-
-  // Authentic iPadOS Lock Screen clock & date
-  tb.fillStyle = 'rgba(255, 255, 255, 0.85)';
+  tb.fillStyle = 'rgba(255, 255, 255, 0.88)';
   tb.textAlign = 'center';
-  tb.font = '500 20px -apple-system, BlinkMacSystemFont, sans-serif';
-  tb.fillText('Tuesday, December 30', 256, 118);
+  tb.font = '500 28px -apple-system, BlinkMacSystemFont, sans-serif';
+  tb.fillText('Tuesday, December 30', 384, 186);
   tb.fillStyle = 'rgba(255, 255, 255, 0.96)';
-  tb.font = '700 84px -apple-system, BlinkMacSystemFont, sans-serif';
-  tb.fillText('9:41', 256, 198);
+  tb.font = '700 124px -apple-system, BlinkMacSystemFont, sans-serif';
+  tb.fillText('9:41', 384, 304);
 
-  // Thin bottom home indicator pill
-  tb.fillStyle = 'rgba(255, 255, 255, 0.72)';
+  // Crisp Home Indicator pill
+  tb.fillStyle = 'rgba(255, 255, 255, 0.78)';
   tb.beginPath();
-  tb.roundRect(182, 646, 148, 5, 3);
+  tb.roundRect(272, 968, 224, 7, 4);
   tb.fill();
   tb.restore();
 
   const tabletScreenMap = makeArtTex(tbC, 1, 1, true);
 
-  // 8. Minimalist Editorial Real-World Skincare Sunscreen Tube Label (La Roche-Posay / Aesop style — ZERO cartoon sun!)
-  const [ssC, ss] = createCanvas(512, 512);
-  // Crisp warm alabaster & vibrant terracotta-orange top band (like real luxury European SPF tubes!)
+  // 8. 768x768 Minimalist Editorial Real-World Skincare Sunscreen Tube Label (tightened & darker crisp lower text!)
+  const [ssC, ss] = createCanvas(768, 768);
   ss.fillStyle = '#F7F4EE';
-  ss.fillRect(0, 0, 512, 512);
-  // Iconic vivid orange SPF brand bar
+  ss.fillRect(0, 0, 768, 768);
   ss.fillStyle = '#EA580C';
-  ss.fillRect(0, 88, 512, 74);
-  // Fine charcoal editorial hairlines & clean Swiss typography
+  ss.fillRect(0, 134, 768, 108);
   ss.fillStyle = '#18181B';
   ss.textAlign = 'center';
-  ss.font = '700 26px -apple-system, BlinkMacSystemFont, sans-serif';
-  ss.fillText('SOLAIRE', 256, 56);
+  ss.font = '700 38px -apple-system, BlinkMacSystemFont, sans-serif';
+  ss.fillText('SOLAIRE', 384, 86);
   ss.fillStyle = '#FFFFFF';
-  ss.font = '800 44px -apple-system, BlinkMacSystemFont, sans-serif';
-  ss.fillText('SPF 50+', 256, 138);
+  ss.font = '800 66px -apple-system, BlinkMacSystemFont, sans-serif';
+  ss.fillText('SPF 50+', 384, 208);
   ss.fillStyle = '#27272A';
-  ss.font = '600 24px -apple-system, BlinkMacSystemFont, sans-serif';
-  ss.fillText('INVISIBLE FLUID', 256, 224);
-  ss.fillStyle = '#71717A';
-  ss.font = '500 18px -apple-system, BlinkMacSystemFont, sans-serif';
-  ss.fillText('UVA · UVB BROAD SPECTRUM', 256, 264);
-  ss.fillStyle = '#D4D4D8';
-  ss.fillRect(116, 304, 280, 2);
-  ss.fillStyle = '#3F3F46';
-  ss.font = '600 20px -apple-system, BlinkMacSystemFont, sans-serif';
-  ss.fillText('WATER RESISTANT · 100 mL', 256, 344);
+  ss.font = '600 34px -apple-system, BlinkMacSystemFont, sans-serif';
+  ss.fillText('INVISIBLE FLUID', 384, 336);
+  ss.fillStyle = '#4A4A52';
+  ss.font = '600 22px -apple-system, BlinkMacSystemFont, sans-serif';
+  ss.fillText('UVA · UVB BROAD SPECTRUM', 384, 392);
+  ss.fillStyle = '#C4C4CC';
+  ss.fillRect(204, 444, 360, 3);
+  ss.fillStyle = '#38383E';
+  ss.font = '600 25px -apple-system, BlinkMacSystemFont, sans-serif';
+  ss.fillText('WATER RESISTANT · 100 mL', 384, 502);
   const sunscreenLabelMap = makeArtTex(ssC, 1, 1, true);
 
-  // 9. Realistic Metallic Payment Card (obsidian/cobalt metal card with gold EMV chip!)
+  // 8b. Fine Vertical Heat-Seal Crimp Serrations Normal Map (for Sunscreen Tube Top Seal!)
+  const [crC, cr] = createCanvas(256, 64);
+  const crImg = cr.createImageData(256, 64);
+  for (let y = 0; y < 64; y++) {
+    for (let x = 0; x < 256; x++) {
+      const phase = (x / 256) * Math.PI * 2 * 36;
+      const dx = Math.cos(phase) * 0.65;
+      const dy = 0;
+      const nz = Math.sqrt(Math.max(0.01, 1 - dx * dx));
+      const idx = (y * 256 + x) * 4;
+      crImg.data[idx] = Math.round((dx * 0.5 + 0.5) * 255);
+      crImg.data[idx + 1] = Math.round((dy * 0.5 + 0.5) * 255);
+      crImg.data[idx + 2] = Math.round((nz * 0.5 + 0.5) * 255);
+      crImg.data[idx + 3] = 255;
+    }
+  }
+  cr.putImageData(crImg, 0, 0);
+  const crimpNormalMap = makeArtTex(crC, 1, 1, false, true);
+
+  // 9. Realistic Metallic Payment Card
   const [ccC, cc] = createCanvas(384, 240);
   const ccGrad = cc.createLinearGradient(0, 0, 384, 240);
   ccGrad.addColorStop(0, '#0F2557');
@@ -465,7 +564,6 @@ export function getItemArtworkTextures(): ItemArtworkTextures {
   ccGrad.addColorStop(1, '#1E3A8A');
   cc.fillStyle = ccGrad;
   cc.fillRect(0, 0, 384, 240);
-  // Metallic gold EMV chip
   cc.fillStyle = '#EAB308';
   cc.beginPath();
   cc.roundRect(42, 74, 58, 44, 6);
@@ -477,8 +575,7 @@ export function getItemArtworkTextures(): ItemArtworkTextures {
   cc.moveTo(42, 96);
   cc.lineTo(100, 96);
   cc.stroke();
-  // Subtle brand mark & embossed digits line
-  cc.fillStyle = 'rgba(255,255,255,0.75)';
+  cc.fillStyle = 'rgba(255,255,255,0.78)';
   cc.font = '600 18px -apple-system, sans-serif';
   cc.fillText('RESERVE', 268, 42);
   cc.fillStyle = 'rgba(255,255,255,0.5)';
@@ -486,37 +583,100 @@ export function getItemArtworkTextures(): ItemArtworkTextures {
   cc.fillText('••••  ••••  ••••  4821', 42, 166);
   const creditCardMap = makeArtTex(ccC, 1, 1, true);
 
-  // 10. Saddle-Stitched Leather Perimeter Map (fine cream thread stitch dashes along borders!)
+  // 10. Transparent Saddle-Stitch & Edge-Burnish Overlay for Bi-Fold Leather Wallet (ZERO rectangular sticker glare!)
   const [wsC, ws] = createCanvas(512, 384);
-  ws.fillStyle = '#F2ECE4';
-  ws.fillRect(0, 0, 512, 384);
-  // Subtle darker burnished leather edges
-  ws.strokeStyle = 'rgba(40, 20, 8, 0.25)';
-  ws.lineWidth = 14;
-  ws.strokeRect(7, 7, 498, 370);
-  // Fine perimeter saddle stitching dashes
-  ws.strokeStyle = '#FFF7EB';
+  ws.clearRect(0, 0, 512, 384);
+  // Subtle dark burnished outer edge bevel shading
+  ws.strokeStyle = 'rgba(24, 10, 3, 0.34)';
+  ws.lineWidth = 12;
+  ws.beginPath();
+  ws.roundRect(6, 6, 500, 372, 14);
+  ws.stroke();
+  // Recessed stitch groove shadow line
+  ws.strokeStyle = 'rgba(20, 8, 2, 0.55)';
+  ws.lineWidth = 4.5;
+  ws.beginPath();
+  ws.roundRect(22, 22, 468, 340, 10);
+  ws.stroke();
+  // Crisp warm waxed linen golden-tan perimeter saddle-stitch dashes (NO exterior printed text!)
+  ws.strokeStyle = '#D2A26A';
   ws.lineWidth = 3.2;
   ws.setLineDash([10, 7]);
-  ws.strokeRect(20, 20, 472, 344);
+  ws.beginPath();
+  ws.roundRect(22, 22, 468, 340, 10);
+  ws.stroke();
   ws.setLineDash([]);
-  // Subtle center fold shadow line
-  const foldG = ws.createLinearGradient(236, 0, 276, 0);
-  foldG.addColorStop(0, 'rgba(0,0,0,0)');
-  foldG.addColorStop(0.5, 'rgba(25,12,4,0.22)');
-  foldG.addColorStop(1, 'rgba(0,0,0,0)');
-  ws.fillStyle = foldG;
-  ws.fillRect(236, 0, 40, 384);
   const walletStitchMap = makeArtTex(wsC, 1, 1, true);
 
-  // 11. Subtle Natural Cloth-Fold Normal Map (gentle soft textile tension ripples — zero harsh noise!)
+  // 10b. Modern 3-Button Car Proximity Smart Key Fob Artwork (Lock / Unlock / Trunk / Red Panic!)
+  const [kfC, kf] = createCanvas(512, 256);
+  kf.fillStyle = '#151820';
+  kf.fillRect(0, 0, 512, 256);
+
+  const drawFobKey = (x: number, w: number) => {
+    kf.fillStyle = '#1E222D';
+    kf.beginPath();
+    kf.roundRect(x, 38, w, 180, 18);
+    kf.fill();
+    kf.strokeStyle = '#0B0D12';
+    kf.lineWidth = 5;
+    kf.stroke();
+  };
+  drawFobKey(42, 126);
+  drawFobKey(188, 126);
+  drawFobKey(334, 126);
+
+  kf.strokeStyle = '#D1D5DB';
+  kf.fillStyle = '#D1D5DB';
+  kf.lineWidth = 5;
+  kf.lineCap = 'round';
+  kf.lineJoin = 'round';
+
+  // Key 1: Closed Lock padlock glyph
+  kf.beginPath();
+  kf.arc(105, 114, 16, Math.PI, 0);
+  kf.stroke();
+  kf.beginPath();
+  kf.roundRect(84, 116, 42, 34, 6);
+  kf.fill();
+
+  // Key 2: Open Unlock padlock glyph
+  kf.beginPath();
+  kf.arc(260, 108, 16, Math.PI, -0.3);
+  kf.stroke();
+  kf.beginPath();
+  kf.roundRect(230, 116, 42, 34, 6);
+  kf.fill();
+
+  // Key 3: Car Trunk Open icon
+  kf.beginPath();
+  kf.moveTo(366, 146);
+  kf.lineTo(426, 146);
+  kf.lineTo(426, 128);
+  kf.lineTo(404, 128);
+  kf.lineTo(392, 112);
+  kf.lineTo(374, 112);
+  kf.lineTo(366, 128);
+  kf.closePath();
+  kf.stroke();
+  kf.beginPath();
+  kf.moveTo(408, 124);
+  kf.lineTo(426, 106);
+  kf.stroke();
+  // Subtle red panic pill dot at far left edge
+  kf.fillStyle = '#DC2626';
+  kf.beginPath();
+  kf.roundRect(14, 96, 14, 64, 6);
+  kf.fill();
+  const keyFobMap = makeArtTex(kfC, 1, 1, true);
+
+  // 11. Subtle Natural Cloth-Fold Normal Map
   const [cfC, cf] = createCanvas(256, 256);
   const cfImg = cf.createImageData(256, 256);
   for (let y = 0; y < 256; y++) {
     for (let x = 0; x < 256; x++) {
       const u = (x / 256) * Math.PI * 2;
       const v = (y / 256) * Math.PI * 2;
-      // Soft diagonal folded fabric creases + fine weave
       const dx =
         Math.cos(u * 2 + v * 1.5) * 0.14 +
         Math.sin(u * 4 - v * 2) * 0.06 +
@@ -534,11 +694,293 @@ export function getItemArtworkTextures(): ItemArtworkTextures {
     }
   }
   cf.putImageData(cfImg, 0, 0);
-  const clothFoldNor = makeArtTex(cfC, 1, 1, false);
+  const clothFoldNor = makeArtTex(cfC, 1, 1, false, true);
+
+  // 12. Transparent-Background Molded EVA First-Aid Print Decal (ZERO rectangular plane border or sticker glare!)
+  const [faC, fa] = createCanvas(512, 360);
+  fa.clearRect(0, 0, 512, 360);
+  fa.strokeStyle = 'rgba(248, 246, 242, 0.94)';
+  fa.lineWidth = 11;
+  fa.beginPath();
+  fa.arc(256, 148, 76, 0, Math.PI * 2);
+  fa.stroke();
+  fa.fillStyle = 'rgba(248, 246, 242, 0.96)';
+  fa.fillRect(238, 96, 36, 104);
+  fa.fillRect(204, 130, 104, 36);
+  fa.font = '700 32px -apple-system, BlinkMacSystemFont, sans-serif';
+  fa.textAlign = 'center';
+  fa.textBaseline = 'middle';
+  fa.fillText('FIRST AID KIT', 256, 278);
+  const firstAidCoverMap = makeArtTex(faC, 1, 1, true);
+
+  // 13. High-Contrast Printed Luggage Address Card ("NAME / ADDRESS / PHONE")
+  const [lcC, lc] = createCanvas(512, 320);
+  lc.fillStyle = '#F6F1E6';
+  lc.fillRect(0, 0, 512, 320);
+  lc.strokeStyle = '#94A3B8';
+  lc.lineWidth = 5;
+  lc.strokeRect(12, 12, 488, 296);
+  const cardRows = [
+    { lbl: 'NAME', y: 82 },
+    { lbl: 'ADDRESS', y: 164 },
+    { lbl: 'PHONE', y: 246 },
+  ];
+  for (const r of cardRows) {
+    lc.fillStyle = '#1E293B';
+    lc.font = '700 22px -apple-system, sans-serif';
+    lc.fillText(r.lbl, 34, r.y);
+    lc.fillStyle = '#64748B';
+    lc.fillRect(34, r.y + 18, 444, 3);
+  }
+  const luggageCardMap = makeArtTex(lcC, 1, 1, true);
+
+  // 14. Marled Ribbed Merino Crew Sock Knit Texture (anatomical UV: u=width, v=0 cuff -> 0.55 ankle/heel -> 1.0 toe!)
+  const [skC, sk] = createCanvas(512, 512);
+  sk.fillStyle = '#2F3542';
+  sk.fillRect(0, 0, 512, 512);
+  // Crisp vertical rib-knit wales running down the sock length
+  for (let x = 0; x < 512; x += 8) {
+    sk.fillStyle = x % 16 === 0 ? 'rgba(255,255,255,0.09)' : 'rgba(8,10,16,0.22)';
+    sk.fillRect(x, 0, 4, 512);
+  }
+  // Fine heather merino wool marling
+  const rSk = mulberry32(7711);
+  for (let i = 0; i < 4200; i++) {
+    sk.fillStyle = rSk() > 0.45 ? 'rgba(232,236,242,0.16)' : 'rgba(12,14,20,0.18)';
+    sk.fillRect(rSk() * 512, rSk() * 512, 2, 5);
+  }
+  // Authentic varsity crew cuff stripes near the top rib band (v = 0.08..0.24!)
+  sk.fillStyle = '#EFECE4';
+  sk.fillRect(0, 44, 512, 24);
+  sk.fillStyle = '#A81D2B';
+  sk.fillRect(0, 78, 512, 22);
+  sk.fillStyle = '#EFECE4';
+  sk.fillRect(0, 110, 512, 16);
+  // Subtle dark slate reinforced knitted heel pocket & toe cap zones
+  const toeGrad = sk.createLinearGradient(0, 420, 0, 512);
+  toeGrad.addColorStop(0, 'rgba(18, 22, 30, 0)');
+  toeGrad.addColorStop(0.25, 'rgba(18, 22, 30, 0.48)');
+  toeGrad.addColorStop(1, 'rgba(18, 22, 30, 0.56)');
+  sk.fillStyle = toeGrad;
+  sk.fillRect(0, 420, 512, 92);
+  const sockKnitMap = makeArtTex(skC, 1, 1, true);
+
+  // 15. Tailored Chambray / Mediterranean Linen Shirt Fabric Texture (slub weave + fold shading!)
+  const [shC, sh] = createCanvas(512, 640);
+  sh.fillStyle = '#345B96';
+  sh.fillRect(0, 0, 512, 640);
+  const rSh = mulberry32(4401);
+  // Natural woven linen slub yarn variation
+  for (let y = 0; y < 640; y += 3) {
+    sh.fillStyle = y % 6 === 0 ? 'rgba(255,255,255,0.045)' : 'rgba(8,20,48,0.045)';
+    sh.fillRect(0, y, 512, 1.5);
+  }
+  for (let x = 0; x < 512; x += 3) {
+    sh.fillStyle = x % 6 === 0 ? 'rgba(255,255,255,0.04)' : 'rgba(8,20,48,0.04)';
+    sh.fillRect(x, 0, 1.5, 640);
+  }
+  for (let i = 0; i < 600; i++) {
+    sh.fillStyle = rSh() > 0.5 ? 'rgba(235,244,255,0.07)' : 'rgba(10,24,58,0.07)';
+    sh.fillRect(rSh() * 512, rSh() * 640, 10 + rSh() * 24, 1.5);
+  }
+  const leftCrease = sh.createLinearGradient(0, 0, 54, 0);
+  leftCrease.addColorStop(0, 'rgba(6, 16, 42, 0.34)');
+  leftCrease.addColorStop(1, 'rgba(6, 16, 42, 0)');
+  sh.fillStyle = leftCrease;
+  sh.fillRect(0, 0, 54, 640);
+  const rightCrease = sh.createLinearGradient(458, 0, 512, 0);
+  rightCrease.addColorStop(0, 'rgba(6, 16, 42, 0)');
+  rightCrease.addColorStop(1, 'rgba(6, 16, 42, 0.34)');
+  sh.fillStyle = rightCrease;
+  sh.fillRect(458, 0, 54, 640);
+  const shirtFoldMap = makeArtTex(shC, 1, 1, true);
+
+  // 16. Deep Indigo Selvedge Denim Back-Facing Fold Map (rich indigo twill + V-yoke + flat-felled seam — 3D pentagonal pocket sits on top!)
+  const [dnC, dn] = createCanvas(512, 640);
+  dn.fillStyle = '#1E3660';
+  dn.fillRect(0, 0, 512, 640);
+  // Crisp 3x1 diagonal selvedge twill lines + natural yarn slub
+  dn.strokeStyle = 'rgba(205, 224, 255, 0.065)';
+  dn.lineWidth = 1.5;
+  for (let i = -640; i < 640; i += 5) {
+    dn.beginPath();
+    dn.moveTo(i, 0);
+    dn.lineTo(i + 640, 640);
+    dn.stroke();
+  }
+  const rDn = mulberry32(6109);
+  for (let i = 0; i < 900; i++) {
+    dn.fillStyle = rDn() > 0.5 ? 'rgba(180,208,248,0.055)' : 'rgba(6,14,32,0.08)';
+    dn.fillRect(rDn() * 512, rDn() * 640, 2, 14 + rDn() * 20);
+  }
+  // Subtle indigo edge roping along outer fold sides
+  const ropL = dn.createLinearGradient(0, 0, 32, 0);
+  ropL.addColorStop(0, 'rgba(140,175,230,0.18)');
+  ropL.addColorStop(1, 'rgba(140,175,230,0)');
+  dn.fillStyle = ropL;
+  dn.fillRect(0, 0, 32, 640);
+
+  // Authentic golden-ochre double-needle denim topstitching: rear V-yoke & flat-felled center-back seam!
+  dn.strokeStyle = '#D99432';
+  dn.lineWidth = 2.8;
+  dn.setLineDash([8, 5]);
+  // Double-stitched angled rear yoke V-seam
+  dn.beginPath();
+  dn.moveTo(10, 96);
+  dn.lineTo(256, 138);
+  dn.lineTo(502, 96);
+  dn.moveTo(10, 104);
+  dn.lineTo(256, 146);
+  dn.lineTo(502, 104);
+  // Twin flat-felled vertical rear seat/leg seam
+  dn.moveTo(252, 140);
+  dn.lineTo(252, 626);
+  dn.moveTo(260, 140);
+  dn.lineTo(260, 626);
+  dn.stroke();
+  dn.setLineDash([]);
+  const denimStitchMap = makeArtTex(dnC, 1, 1, true);
+
+  // 17. Transparent Laser-Etched Anodized Power Bank Spec Decal (ZERO background border or glare!)
+  const [pbC, pb] = createCanvas(384, 720);
+  pb.clearRect(0, 0, 384, 720);
+  pb.fillStyle = 'rgba(226, 238, 234, 0.56)';
+  pb.font = '600 22px -apple-system, BlinkMacSystemFont, sans-serif';
+  pb.textAlign = 'center';
+  pb.fillText('20,000 mAh · 65W PD', 192, 608);
+  pb.fillStyle = 'rgba(210, 226, 220, 0.34)';
+  pb.font = '600 15px -apple-system, sans-serif';
+  pb.fillText('POWERCORE SERIES', 192, 642);
+  const powerBankMap = makeArtTex(pbC, 1, 1, true);
+
+  // 18. Photorealistic Granular Natural Cork Map + Normal Map (for Birkenstock Sandals!)
+  const [ckC, ck] = createCanvas(512, 512);
+  const [ckNC, ckN] = createCanvas(512, 512);
+  ck.fillStyle = '#B8844C';
+  ck.fillRect(0, 0, 512, 512);
+  ckN.fillStyle = 'rgb(128, 128, 255)';
+  ckN.fillRect(0, 0, 512, 512);
+  const rCk = mulberry32(9021);
+  const corkTones = ['#C99862', '#A6723B', '#8C5B2C', '#D4A874', '#754922', '#BA864E'];
+  for (let i = 0; i < 3600; i++) {
+    const x = rCk() * 512;
+    const y = rCk() * 512;
+    const wF = 3 + rCk() * 11;
+    const hF = 2.5 + rCk() * 9;
+    const rot = rCk() * Math.PI;
+    const col = corkTones[Math.floor(rCk() * corkTones.length)];
+    for (const ox of [-512, 0, 512]) {
+      for (const oy of [-512, 0, 512]) {
+        if (x + ox < -16 || x + ox > 528 || y + oy < -16 || y + oy > 528) continue;
+        ck.save();
+        ck.translate(x + ox, y + oy);
+        ck.rotate(rot);
+        ck.fillStyle = col;
+        ck.beginPath();
+        ck.roundRect(-wF / 2, -hF / 2, wF, hF, 1.5);
+        ck.fill();
+        ck.strokeStyle = 'rgba(54, 30, 10, 0.32)';
+        ck.lineWidth = 0.8;
+        ck.stroke();
+        ck.restore();
+
+        ckN.save();
+        ckN.translate(x + ox, y + oy);
+        ckN.rotate(rot);
+        const nx = Math.round(104 + rCk() * 48);
+        const ny = Math.round(104 + rCk() * 48);
+        ckN.fillStyle = `rgb(${nx}, ${ny}, 235)`;
+        ckN.fillRect(-wF / 2, -hF / 2, wF, hF);
+        ckN.restore();
+      }
+    }
+  }
+  const corkMap = makeArtTex(ckC, 1, 1, true, true);
+  const corkNor = makeArtTex(ckNC, 1, 1, false, true);
+
+  // 19. Crisp Interlocking YKK Zipper Teeth Strips (Brass for Dopp Kit + Charcoal Nylon for First-Aid Case!)
+  const makeZipperStrip = (tapeCol: string, toothLight: string, toothDark: string) => {
+    const [zC, z] = createCanvas(512, 64);
+    z.fillStyle = tapeCol;
+    z.fillRect(0, 0, 512, 64);
+    // Subtle woven herringbone zipper tape
+    z.strokeStyle = 'rgba(255,255,255,0.06)';
+    z.lineWidth = 1;
+    for (let x = 0; x < 512; x += 6) {
+      z.beginPath();
+      z.moveTo(x, 0);
+      z.lineTo(x + 6, 20);
+      z.moveTo(x, 64);
+      z.lineTo(x + 6, 44);
+      z.stroke();
+    }
+    // Center recessed zipper track
+    z.fillStyle = '#090A0E';
+    z.fillRect(0, 22, 512, 20);
+    // Staggered interlocking metallic teeth
+    for (let x = 0; x < 512; x += 8) {
+      z.fillStyle = toothLight;
+      z.fillRect(x, 22, 5, 11);
+      z.fillStyle = toothDark;
+      z.fillRect(x + 5, 22, 3, 11);
+
+      z.fillStyle = toothLight;
+      z.fillRect(x + 4, 31, 5, 11);
+      z.fillStyle = toothDark;
+      z.fillRect(x + 1, 31, 3, 11);
+    }
+    return makeArtTex(zC, 1, 1, true, true);
+  };
+  const brassZipperMap = makeZipperStrip('#1E130B', '#F0C962', '#8A6418');
+  const blackZipperMap = makeZipperStrip('#1A1D24', '#383E4A', '#0D0F14');
+
+  // 20. Baseball Cap Visor Bill Concentric Stitched Rows Texture
+  const [cbC, cb] = createCanvas(512, 512);
+  cb.fillStyle = '#0E285E';
+  cb.fillRect(0, 0, 512, 512);
+  // Subtle diagonal cotton twill weave
+  cb.strokeStyle = 'rgba(255,255,255,0.04)';
+  cb.lineWidth = 1.5;
+  for (let i = -512; i < 512; i += 6) {
+    cb.beginPath();
+    cb.moveTo(i, 0);
+    cb.lineTo(i + 512, 512);
+    cb.stroke();
+  }
+  // 5 authentic concentric topstitch reinforcement rows along the visor arc (u = angle, v = radius!)
+  cb.strokeStyle = 'rgba(120, 158, 225, 0.34)';
+  cb.lineWidth = 2.4;
+  cb.setLineDash([8, 6]);
+  for (const vy of [165, 235, 305, 375, 445]) {
+    cb.beginPath();
+    cb.moveTo(0, vy);
+    cb.lineTo(512, vy);
+    cb.stroke();
+  }
+  cb.setLineDash([]);
+  const capBrimMap = makeArtTex(cbC, 1, 1, true);
+
+  // 21. Precision Fine Knurled Metal Normal Map (Camera Dials, Watch Crown & Bottle Cap!)
+  const [knC, kn] = createCanvas(256, 64);
+  const knImg = kn.createImageData(256, 64);
+  for (let y = 0; y < 64; y++) {
+    for (let x = 0; x < 256; x++) {
+      const dx = Math.cos((x / 256) * Math.PI * 2 * 48) * 0.72;
+      const nz = Math.sqrt(Math.max(0.01, 1 - dx * dx));
+      const idx = (y * 256 + x) * 4;
+      knImg.data[idx] = Math.round((dx * 0.5 + 0.5) * 255);
+      knImg.data[idx + 1] = 128;
+      knImg.data[idx + 2] = Math.round((nz * 0.5 + 0.5) * 255);
+      knImg.data[idx + 3] = 255;
+    }
+  }
+  kn.putImageData(knImg, 0, 0);
+  const knurlNor = makeArtTex(knC, 1, 1, false, true);
 
   cachedArtwork = {
     passportCoverMap,
     passportCoverMetalness,
+    passportCoverRoughness,
     cameraLensMap,
     lensBarrelMap,
     tortoiseMap,
@@ -546,9 +988,23 @@ export function getItemArtworkTextures(): ItemArtworkTextures {
     watchDialMap,
     tabletScreenMap,
     sunscreenLabelMap,
+    crimpNormalMap,
     creditCardMap,
     walletStitchMap,
+    keyFobMap,
     clothFoldNor,
+    firstAidCoverMap,
+    luggageCardMap,
+    sockKnitMap,
+    shirtFoldMap,
+    denimStitchMap,
+    powerBankMap,
+    corkMap,
+    corkNor,
+    brassZipperMap,
+    blackZipperMap,
+    capBrimMap,
+    knurlNor,
   };
 
   return cachedArtwork;
