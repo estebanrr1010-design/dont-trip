@@ -92,24 +92,24 @@ export function CameraController({
       const sinEl = Math.sin(el);
 
       // Compute exact camera-plane vertical span including top Apple nav bar headroom & bottom progress pill!
-      const topHudPad = isPortrait ? 0.62 : 0.56;
-      const botHudPad = isPortrait ? -0.44 : -0.34;
-      const vTop = (bounds.maxY + topHudPad) * cosEl + 0.3 * sinEl;
-      const vBot = botHudPad * cosEl - 0.84 * sinEl;
-      const vSpan = Math.max(3.2, vTop - vBot);
+      const topHudPad = isPortrait ? 0.48 : 0.44;
+      const botHudPad = isPortrait ? -0.36 : -0.28;
+      const vTop = (bounds.maxY + topHudPad) * cosEl + 0.28 * sinEl;
+      const vBot = botHudPad * cosEl - 0.82 * sinEl;
+      const vSpan = Math.max(2.9, vTop - vBot);
       const vMid = (vTop + vBot) * 0.5;
       const targetY = (vMid - 0.05 * sinEl) / cosEl;
 
       const cloudSpanW = bounds.maxX - bounds.minX;
       const neededW = Math.max(
-        (isPortrait ? 2.62 : 3.55) * sizeBoost,
-        cloudSpanW + (isPortrait ? 0.46 : 0.56),
+        (isPortrait ? 2.58 : 3.45) * sizeBoost,
+        cloudSpanW + (isPortrait ? 0.36 : 0.44),
       );
       const neededH = Math.max(
-        (isPortrait ? 3.7 : 3.5) * sizeBoost,
+        (isPortrait ? 3.45 : 3.25) * sizeBoost,
         vSpan * 1.04,
       );
-      const dist = Math.max(5.35 * sizeBoost, neededW / (2 * tanHalfH), neededH / (2 * tanHalfV));
+      const dist = Math.max(5.15 * sizeBoost, neededW / (2 * tanHalfH), neededH / (2 * tanHalfV));
 
       _desiredTarget.set(0, targetY, -0.05);
       _desiredPos.set(

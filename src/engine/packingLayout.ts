@@ -102,10 +102,6 @@ function seededRand(seed: number): () => number {
   };
 }
 
-function clamp(v: number, lo: number, hi: number): number {
-  return Math.max(lo, Math.min(hi, v));
-}
-
 function hashId(id: number): number {
   let h = (id * 2654435761) | 0;
   h = Math.imul(h ^ (h >>> 13), 1274126177);
@@ -123,12 +119,10 @@ export function getGalleryLayoutMetrics(
   const count = Math.max(1, totalCount);
 
   if (isPortrait) {
-    // Portrait iPhone: keep horizontal span snug to suitcase width (~2.5) so camera stays close
-    // while using the tall vertical sky above the suitcase -> nearly 2x larger objects on screen!
-    const itemScale = count <= 5 ? 1.38 : count <= 9 ? 1.28 : count <= 14 ? 1.22 : 1.1;
-    const baseHoverY = 1.54;
-    const cloudH = count <= 5 ? 1.55 : count <= 9 ? 2.55 : count <= 14 ? 3.45 : 4.15;
-    const spreadXMax = count <= 5 ? 2.15 : count <= 12 ? 2.48 : 2.75;
+    const itemScale = count <= 5 ? 1.32 : count <= 9 ? 1.24 : count <= 14 ? 1.16 : 1.04;
+    const baseHoverY = 1.42;
+    const cloudH = count <= 5 ? 1.2 : count <= 9 ? 1.85 : count <= 14 ? 2.4 : 2.95;
+    const spreadXMax = count <= 5 ? 1.85 : count <= 12 ? 2.28 : 2.55;
     const rows = count <= 5 ? 2 : count <= 10 ? 3 : 4;
     return {
       rows,
@@ -139,11 +133,11 @@ export function getGalleryLayoutMetrics(
     };
   }
 
-  // Desktop / Landscape: bold prominent objects spread wide across the spacious horizontal studio sky!
-  const itemScale = count <= 5 ? 1.6 : count <= 9 ? 1.52 : count <= 14 ? 1.44 : 1.3;
-  const baseHoverY = 1.52;
-  const cloudH = count <= 5 ? 1.18 : count <= 9 ? 1.82 : count <= 14 ? 2.28 : 2.78;
-  const spreadXMax = count <= 5 ? 4.2 : count <= 9 ? 5.25 : count <= 14 ? 6.1 : 6.7;
+  // Desktop / Landscape — bold prominent objects nestled snugly in a cohesive cloud above the suitcase!
+  const itemScale = count <= 5 ? 1.48 : count <= 9 ? 1.4 : count <= 14 ? 1.32 : 1.2;
+  const baseHoverY = 1.38;
+  const cloudH = count <= 5 ? 0.92 : count <= 9 ? 1.38 : count <= 14 ? 1.72 : 2.15;
+  const spreadXMax = count <= 5 ? 3.2 : count <= 9 ? 3.95 : count <= 14 ? 4.45 : 5.0;
   const rows = count <= 5 ? 1 : count <= 10 ? 2 : 3;
 
   return {
@@ -186,12 +180,12 @@ export function computeFloatingCloudLayout(
   const cosEl = Math.cos(camEl);
   const sinEl = Math.sin(camEl);
 
-  // Screen-space pill dimensions expressed in world units (generous margin for zero mesh/pill touching!)
-  const pillHalfBase = isPortrait ? 0.14 : 0.13;
-  const pillPerChar = isPortrait ? 0.02 : 0.015;
-  const pillDropH = isPortrait ? 0.34 : 0.25;
-  const padX = isPortrait ? 0.11 : 0.12;
-  const padY = isPortrait ? 0.1 : 0.09;
+  // Tight, accurate screen-space pill dimensions in world units (~16-22px clean margin, NOT huge voids!)
+  const pillHalfBase = isPortrait ? 0.11 : 0.095;
+  const pillPerChar = isPortrait ? 0.0155 : 0.012;
+  const pillDropH = isPortrait ? 0.24 : 0.185;
+  const padX = isPortrait ? 0.055 : 0.06;
+  const padY = isPortrait ? 0.048 : 0.045;
 
   interface Node {
     id: number;
@@ -233,29 +227,29 @@ export function computeFloatingCloudLayout(
     return { item, rx, topR, botR, bobAmp, r1, r2, r3, r4 };
   });
 
-  // Auto-size cloud envelope: wide airy cloud on desktop (keeps camera tight!), tall balanced cloud on portrait!
-  const desiredAspect = isPortrait ? 0.68 : 2.75;
-  const targetArea = Math.max(totalBoxArea * (isPortrait ? 1.55 : 1.7), isPortrait ? 3.2 : 5.2);
+  // Cohesive organic cluster envelope: items pull gently inward like a natural constellation
+  // so there are ZERO marooned corner stragglers AND ZERO overlaps!
+  const desiredAspect = isPortrait ? 0.85 : 2.2;
+  const targetArea = Math.max(totalBoxArea * 1.18, isPortrait ? 1.8 : 2.6);
   const autoH = Math.sqrt(targetArea / desiredAspect);
   const autoW = autoH * desiredAspect;
 
-  const envHalfX = isPortrait
-    ? Math.min(metrics.spreadXMax * 0.56, Math.max(metrics.spreadXMax * 0.46, autoW * 0.5))
-    : Math.max(metrics.spreadXMax * 0.5, autoW * 0.52);
-  const envSpanV = Math.max((metrics.topRowY - metrics.baseHoverY) * cosEl, autoH * 0.98);
-  const baseV = metrics.baseHoverY * cosEl + 0.12;
+  const envHalfX = Math.max(0.85, autoW * 0.52);
+  const envSpanV = Math.max(0.7, autoH * 0.96);
+  const baseV = metrics.baseHoverY * cosEl + 0.08;
   const midV = baseV + envSpanV * 0.5;
 
   const nodes: Node[] = specsMeta.map((m, idx) => {
     const frac = (idx + 0.5) / count;
-    const rad = Math.sqrt(frac) * (0.82 + m.r1 * 0.16);
-    const theta = idx * goldenAngle + (m.r2 - 0.5) * 0.85;
+    // Compact Vogel seed near cluster heart so cohesion + separation settles into a tight organic cloud
+    const rad = Math.sqrt(frac) * (0.58 + m.r1 * 0.16);
+    const theta = idx * goldenAngle + (m.r2 - 0.5) * 0.75;
 
     return {
       id: m.item.id,
-      x: Math.cos(theta) * rad * envHalfX * 0.88,
-      v: midV + Math.sin(theta) * rad * (envSpanV * 0.44),
-      zJitter: (m.r3 - 0.5) * 0.06,
+      x: Math.cos(theta) * rad * envHalfX,
+      v: midV + Math.sin(theta) * rad * (envSpanV * 0.48),
+      zJitter: (m.r3 - 0.5) * 0.045,
       rx: m.rx,
       topR: m.topR,
       botR: m.botR,
@@ -267,12 +261,22 @@ export function computeFloatingCloudLayout(
     };
   });
 
-  // 160 deterministic hard-separation passes in projected (x, v) space:
-  // Enforces ZERO bounding-box overlap between ANY two items or their label pills!
-  for (let iter = 0; iter < 160; iter++) {
-    const isFinalPolish = iter >= 110;
-    const sepFactor = isFinalPolish ? 0.62 : 0.48;
+  // 180 deterministic cohesion + strict hard-separation passes in screen-projected (x, v) space:
+  // Pulls items snugly into one organic cluster right above the suitcase while guaranteeing ZERO overlap!
+  const aspectBiasX = 1 / Math.max(1, desiredAspect);
+  for (let iter = 0; iter < 180; iter++) {
+    const isFinalPolish = iter >= 125;
+    const sepFactor = isFinalPolish ? 0.66 : 0.52;
     let hadOverlap = false;
+
+    // Gentle elliptical center-seeking cohesion (keeps cluster compact & cozy with no marooned stragglers!)
+    if (!isFinalPolish) {
+      const grav = 0.036 * (1 - iter / 160);
+      for (const n of nodes) {
+        n.x -= n.x * grav * (isPortrait ? 1.15 : aspectBiasX * 1.45);
+        n.v += (midV - n.v) * grav * (isPortrait ? 0.85 : 1.15);
+      }
+    }
 
     for (let i = 0; i < nodes.length; i++) {
       for (let j = i + 1; j < nodes.length; j++) {
@@ -297,7 +301,6 @@ export function computeFloatingCloudLayout(
             dv = (a.r2 - 0.5) * 0.06 || 0.03;
           }
 
-          // Push cleanly out along minimum-penetration axis with slight organic diagonal bias
           const penRatioX = ovX / reqX;
           const penRatioV = ovV / reqV;
           const signX = dx >= 0 ? 1 : -1;
@@ -305,14 +308,14 @@ export function computeFloatingCloudLayout(
 
           if (penRatioX < penRatioV) {
             const pushX = ovX * sepFactor;
-            const nudgeV = ovV * 0.08;
+            const nudgeV = ovV * 0.09;
             a.x -= signX * pushX * 0.5;
             b.x += signX * pushX * 0.5;
             a.v -= signV * nudgeV * 0.5;
             b.v += signV * nudgeV * 0.5;
           } else {
             const pushV = ovV * sepFactor;
-            const nudgeX = ovX * 0.08;
+            const nudgeX = ovX * 0.09;
             a.v -= signV * pushV * 0.5;
             b.v += signV * pushV * 0.5;
             a.x -= signX * nudgeX * 0.5;
@@ -322,26 +325,21 @@ export function computeFloatingCloudLayout(
       }
     }
 
-    // Soft organic rounded-cloud containment during main passes; final passes prioritize ZERO overlap!
-    if (!isFinalPolish) {
-      const pull = 0.22;
+    // Soft width guard on portrait so cluster never widens past the suitcase margin
+    if (!isFinalPolish && isPortrait) {
+      const maxPortraitX = metrics.spreadXMax * 0.5;
       for (const n of nodes) {
-        const minAllowedV = baseV + n.botR * 0.25;
-        const maxAllowedV = baseV + envSpanV;
-        if (n.v < minAllowedV) n.v += (minAllowedV - n.v) * pull;
-        if (n.v > maxAllowedV) n.v -= (n.v - maxAllowedV) * pull;
-
-        const vNorm = clamp(((n.v - baseV) / Math.max(0.2, envSpanV)) * 2 - 1, -1, 1);
-        const maxXAtV = envHalfX * (1 - 0.1 * vNorm * vNorm);
-        if (n.x < -maxXAtV) n.x += (-maxXAtV - n.x) * pull;
-        if (n.x > maxXAtV) n.x -= (n.x - maxXAtV) * pull;
+        if (n.x - n.rx < -maxPortraitX) n.x += (-maxPortraitX - (n.x - n.rx)) * 0.28;
+        if (n.x + n.rx > maxPortraitX) n.x -= (n.x + n.rx - maxPortraitX) * 0.28;
       }
-    } else if (!hadOverlap) {
+    }
+
+    if (isFinalPolish && !hadOverlap) {
       break;
     }
   }
 
-  // Re-center horizontally around X = 0 so the cloud balances gracefully above the suitcase!
+  // Re-center horizontally around X = 0 so the cozy cluster sits directly above the open suitcase!
   let rawMinX = Infinity;
   let rawMaxX = -Infinity;
   for (const n of nodes) {
@@ -353,8 +351,7 @@ export function computeFloatingCloudLayout(
     n.x -= centerShiftX;
   }
 
-  // Map solved screen-projected (x, v) cleanly onto a shallow tilted sky plane (x, y, z),
-  // guaranteeing the lowest floating item's pill clears the open suitcase back rim!
+  // Map solved screen-projected (x, v) cleanly onto a shallow tilted sky plane (x, y, z)
   let vMin = Infinity;
   let vMax = -Infinity;
   for (const n of nodes) {
@@ -365,20 +362,20 @@ export function computeFloatingCloudLayout(
 
   const worldCoords = nodes.map((n) => {
     const vNorm = (n.v - vMin) / vRange;
-    const z = -0.14 - vNorm * 0.16 + n.zJitter;
+    const z = -0.14 - vNorm * 0.14 + n.zJitter;
     const y = (n.v + z * sinEl) / cosEl;
     return { n, x: n.x, y, z };
   });
 
-  // Ensure the lowest hanging pill NEVER touches or dips over the open suitcase rim (rim sits ~0.62, back top ~1.05 in screen projection)
-  const minClearanceY = isPortrait ? 1.24 : 1.18;
+  // Anchor bottom of the cozy cloud cleanly just above the open suitcase back rim!
+  const targetLowestBottom = isPortrait ? 1.12 : 1.04;
   let lowestBottom = Infinity;
   for (const item of worldCoords) {
     const spec = CATEGORY_SPECS[allItems.find((it) => it.id === item.n.id)?.category ?? 'token'] ?? CATEGORY_SPECS.token;
-    const bottomWorldY = item.y - spec.bottomOffset * itemScale - (isPortrait ? 0.34 : 0.28);
+    const bottomWorldY = item.y - spec.bottomOffset * itemScale - (isPortrait ? 0.24 : 0.19);
     if (bottomWorldY < lowestBottom) lowestBottom = bottomWorldY;
   }
-  const liftY = lowestBottom < minClearanceY ? minClearanceY - lowestBottom : 0;
+  const liftY = targetLowestBottom - lowestBottom;
 
   let boundMinX = Infinity;
   let boundMaxX = -Infinity;
