@@ -1,170 +1,112 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
   <defs>
-    <!-- Apple Light Ceramic Studio Surface -->
-    <linearGradient id="bg-light" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0%" stop-color="#FFFFFF" />
-      <stop offset="65%" stop-color="#F7F8FA" />
-      <stop offset="100%" stop-color="#ECEEF3" />
+    <!-- Dual-Contrast Sculpted Satin Titanium-Slate Minimalist Suitcase Shell
+         (Engineered on a 100% transparent canvas so iOS 18+ automatically composites
+         Light Glass in Light Mode, Dark Obsidian Glass in Dark Mode, and Tinted/Clear Glass!) -->
+    <linearGradient id="shell-titanium" x1="0.12" y1="0" x2="0.88" y2="1">
+      <stop offset="0%" stop-color="#A6AEBE" />
+      <stop offset="36%" stop-color="#767F91" />
+      <stop offset="76%" stop-color="#4D5566" />
+      <stop offset="100%" stop-color="#343B49" />
     </linearGradient>
 
-    <!-- Apple Dark Obsidian Glass Surface -->
-    <linearGradient id="bg-dark" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0%" stop-color="#292B33" />
-      <stop offset="52%" stop-color="#1A1C22" />
-      <stop offset="100%" stop-color="#101116" />
+    <!-- Single Continuous Brushed Titanium Top Handle -->
+    <linearGradient id="handle-titanium" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#9CA4B4" />
+      <stop offset="50%" stop-color="#6B7384" />
+      <stop offset="100%" stop-color="#3F4654" />
     </linearGradient>
 
-    <!-- Light Mode: Sculpted Space-Black Anodized Suitcase Shell -->
-    <linearGradient id="case-light" x1="0.15" y1="0" x2="0.85" y2="1">
-      <stop offset="0%" stop-color="#3A3D46" />
-      <stop offset="38%" stop-color="#22242B" />
-      <stop offset="100%" stop-color="#111216" />
+    <linearGradient id="handle-gleam" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#D7DCE6" stop-opacity="0.45" />
+      <stop offset="50%" stop-color="#FFFFFF" stop-opacity="0.9" />
+      <stop offset="100%" stop-color="#D7DCE6" stop-opacity="0.45" />
     </linearGradient>
 
-    <!-- Dark Mode: Sculpted Satin Titanium-Silver Suitcase Shell -->
-    <linearGradient id="case-dark" x1="0.15" y1="0" x2="0.85" y2="1">
-      <stop offset="0%" stop-color="#FFFFFF" />
-      <stop offset="46%" stop-color="#E6E9F0" />
-      <stop offset="100%" stop-color="#C4CAD6" />
-    </linearGradient>
-
-    <!-- Light Mode: Refined Brushed Graphite Handle -->
-    <linearGradient id="handle-light" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0%" stop-color="#484C57" />
-      <stop offset="100%" stop-color="#1E2026" />
-    </linearGradient>
-
-    <!-- Dark Mode: Refined Brushed Silver Handle -->
-    <linearGradient id="handle-dark" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0%" stop-color="#F5F7FA" />
-      <stop offset="100%" stop-color="#B9C0CE" />
-    </linearGradient>
-
-    <!-- Subtle 3D Apple Liquid Glass Top Specular Arc -->
-    <linearGradient id="gloss-light" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.28" />
-      <stop offset="60%" stop-color="#FFFFFF" stop-opacity="0.06" />
+    <!-- 3D Apple Liquid Glass Top Specular Arc -->
+    <linearGradient id="glass-dome" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.62" />
+      <stop offset="55%" stop-color="#FFFFFF" stop-opacity="0.16" />
       <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0" />
     </linearGradient>
 
-    <linearGradient id="gloss-dark" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.65" />
-      <stop offset="55%" stop-color="#FFFFFF" stop-opacity="0.12" />
-      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0" />
+    <!-- Luminous Platinum Specular Rim (pops cleanly on Dark Obsidian Glass!) -->
+    <linearGradient id="rim-light" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.92" />
+      <stop offset="48%" stop-color="#D4DBE8" stop-opacity="0.46" />
+      <stop offset="100%" stop-color="#CBD5E1" stop-opacity="0.62" />
     </linearGradient>
 
-    <!-- Grounded Studio Contact Shadow -->
-    <radialGradient id="shadow-light" cx="50%" cy="50%" r="50%">
-      <stop offset="0%" stop-color="#0F172A" stop-opacity="0.18" />
-      <stop offset="65%" stop-color="#0F172A" stop-opacity="0.06" />
-      <stop offset="100%" stop-color="#0F172A" stop-opacity="0" />
-    </radialGradient>
-
-    <radialGradient id="shadow-dark" cx="50%" cy="50%" r="50%">
-      <stop offset="0%" stop-color="#000000" stop-opacity="0.58" />
-      <stop offset="70%" stop-color="#000000" stop-opacity="0.18" />
-      <stop offset="100%" stop-color="#000000" stop-opacity="0" />
-    </radialGradient>
+    <!-- Subtle Vertical Architectural Rib Shading -->
+    <linearGradient id="rib-shade" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#1E2430" stop-opacity="0.42" />
+      <stop offset="52%" stop-color="#CBD5E1" stop-opacity="0.28" />
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0.52" />
+    </linearGradient>
 
     <clipPath id="shell-clip">
-      <rect x="108" y="168" width="296" height="228" rx="52" />
+      <rect x="92" y="160" width="328" height="252" rx="58" />
     </clipPath>
   </defs>
 
-  <style>
-    .theme-light { opacity: 1; }
-    .theme-dark { opacity: 0; }
-    @media (prefers-color-scheme: dark) {
-      .theme-light { opacity: 0; }
-      .theme-dark { opacity: 1; }
-    }
-  </style>
-
-  <!-- LIGHT APPEARANCE -->
-  <g class="theme-light">
-    <rect width="512" height="512" fill="url(#bg-light)" />
-    <ellipse cx="256" cy="408" rx="126" ry="18" fill="url(#shadow-light)" />
-
-    <!-- Single Minimal Arch Handle -->
+  <!-- 100% Transparent Canvas (NO background fill!) for native iOS Light/Dark/Tinted/Clear glass adaptation -->
+  <g>
+    <!-- Single Minimal Arch Handle with Crisp Top Specular Gleam -->
     <path
-      d="M196 174 V134 C196 112 213 96 235 96 H277 C299 96 316 112 316 134 V174"
+      d="M190 168 V124 C190 100 209 82 233 82 H279 C303 82 322 100 322 124 V168"
       fill="none"
-      stroke="url(#handle-light)"
-      stroke-width="22"
+      stroke="url(#handle-titanium)"
+      stroke-width="24"
+      stroke-linecap="round"
+      stroke-linejoin="round"
+    />
+    <path
+      d="M190 156 V124 C190 100 209 82 233 82 H279 C303 82 322 100 322 124 V156"
+      fill="none"
+      stroke="url(#handle-gleam)"
+      stroke-width="8"
       stroke-linecap="round"
       stroke-linejoin="round"
     />
 
     <!-- Minimal Sculpted Rounded Suitcase Body -->
-    <rect x="108" y="168" width="296" height="228" rx="52" fill="url(#case-light)" />
+    <rect x="92" y="160" width="328" height="252" rx="58" fill="url(#shell-titanium)" />
 
     <g clip-path="url(#shell-clip)">
-      <!-- Soft 3D Top Specular Sheen -->
-      <ellipse cx="256" cy="154" rx="196" ry="104" fill="url(#gloss-light)" />
+      <!-- Curved 3D Apple Liquid Glass Top Specular Reflection -->
+      <ellipse cx="256" cy="148" rx="216" ry="118" fill="url(#glass-dome)" />
 
-      <!-- Two Whisper-Subtle Architectural Vertical Ribs -->
-      <rect x="186" y="210" width="12" height="144" rx="6" fill="#000000" opacity="0.28" />
-      <rect x="188" y="210" width="3" height="144" rx="1.5" fill="#FFFFFF" opacity="0.16" />
+      <!-- Two Minimal Architectural Vertical Ribs -->
+      <rect x="178" y="206" width="14" height="160" rx="7" fill="url(#rib-shade)" />
+      <rect x="320" y="206" width="14" height="160" rx="7" fill="url(#rib-shade)" />
 
-      <rect x="314" y="210" width="12" height="144" rx="6" fill="#000000" opacity="0.28" />
-      <rect x="316" y="210" width="3" height="144" rx="1.5" fill="#FFFFFF" opacity="0.16" />
+      <!-- Soft Luminous Bottom Edge Bounce Light -->
+      <ellipse cx="256" cy="416" rx="158" ry="26" fill="#E2E8F0" opacity="0.28" />
     </g>
 
-    <!-- Crisp 3D Rim Highlight -->
+    <!-- Outer Crisp Architectural Contour (keeps edge razor-sharp on Light White Glass) -->
     <rect
-      x="110"
-      y="170"
-      width="292"
-      height="224"
-      rx="50"
+      x="92"
+      y="160"
+      width="328"
+      height="252"
+      rx="58"
       fill="none"
-      stroke="#FFFFFF"
-      stroke-opacity="0.18"
+      stroke="#232834"
+      stroke-opacity="0.34"
       stroke-width="3"
     />
-  </g>
 
-  <!-- DARK APPEARANCE -->
-  <g class="theme-dark">
-    <rect width="512" height="512" fill="url(#bg-dark)" />
-    <ellipse cx="256" cy="408" rx="134" ry="20" fill="url(#shadow-dark)" />
-
-    <!-- Single Minimal Arch Handle -->
-    <path
-      d="M196 174 V134 C196 112 213 96 235 96 H277 C299 96 316 112 316 134 V174"
-      fill="none"
-      stroke="url(#handle-dark)"
-      stroke-width="22"
-      stroke-linecap="round"
-      stroke-linejoin="round"
-    />
-
-    <!-- Minimal Sculpted Titanium-Silver Suitcase Body -->
-    <rect x="108" y="168" width="296" height="228" rx="52" fill="url(#case-dark)" />
-
-    <g clip-path="url(#shell-clip)">
-      <!-- Soft 3D Top Specular Sheen -->
-      <ellipse cx="256" cy="154" rx="196" ry="104" fill="url(#gloss-dark)" />
-
-      <!-- Two Whisper-Subtle Architectural Vertical Ribs -->
-      <rect x="186" y="210" width="12" height="144" rx="6" fill="#475569" opacity="0.22" />
-      <rect x="195" y="210" width="3" height="144" rx="1.5" fill="#FFFFFF" opacity="0.7" />
-
-      <rect x="314" y="210" width="12" height="144" rx="6" fill="#475569" opacity="0.22" />
-      <rect x="323" y="210" width="3" height="144" rx="1.5" fill="#FFFFFF" opacity="0.7" />
-    </g>
-
-    <!-- Crisp Luminous Rim Highlight -->
+    <!-- Inner Luminous Specular Bevel (gleams crisply on Dark Obsidian Glass) -->
     <rect
-      x="110"
-      y="170"
-      width="292"
-      height="224"
-      rx="50"
+      x="95"
+      y="163"
+      width="322"
+      height="246"
+      rx="55"
       fill="none"
-      stroke="#FFFFFF"
-      stroke-opacity="0.72"
-      stroke-width="3"
+      stroke="url(#rim-light)"
+      stroke-width="4"
     />
   </g>
 </svg>
